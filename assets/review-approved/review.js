@@ -39,7 +39,7 @@ function applyLanguage(){
  document.querySelectorAll('[data-i18n]').forEach(e=>e.textContent=text(e.dataset.i18n));
  document.querySelectorAll('[data-placeholder]').forEach(e=>e.placeholder=text(e.dataset.placeholder));
  $('previewNotice').textContent=text('preview');$('language').value=lang;$('language').setAttribute('aria-label',text('language'));document.querySelector('.progress').setAttribute('aria-label',{ja:'回答の手順',en:'Review steps',zh:'评价步骤',ko:'리뷰 작성 단계'}[lang]);if(PREVIEW)document.querySelector('[data-i18n=doneText]').textContent=text('previewDone');
- renderStars();renderPoints();status('');renderExtras();
+ renderStars();(renderPoints(),renderItems());status('');renderExtras();
  if(store){$('area').textContent=store.areaI18n?.[lang]||store.area;$('footerName').textContent=store.nameI18n?.[lang]||store.name;const labels={en:{food:'Food & dining',chinese:'Chinese cuisine',japanese:'Thank you for your visit',flower:'Flower café',spa:'Relaxation salon','spa-dark':'Relaxation salon',airy:'Relaxation salon',fitness:'Personal training',red:'Chinese cuisine'},zh:{food:'餐饮',chinese:'中华料理',japanese:'感谢光临',flower:'花卉咖啡馆',spa:'休闲护理','spa-dark':'休闲护理',airy:'休闲护理',fitness:'私人健身训练',red:'中华料理'},ko:{food:'음식점',chinese:'중화요리',japanese:'방문해 주셔서 감사합니다',flower:'플라워 카페',spa:'릴랙세이션 살롱','spa-dark':'릴랙세이션 살롱',airy:'릴랙세이션 살롱',fitness:'퍼스널 트레이닝',red:'중화요리'}};$('genre').textContent=lang==='ja'?store.genre:(store.genreI18n?.[lang]||labels[lang][store.family]||store.genre);}
 }
 function renderStars(){
@@ -56,7 +56,20 @@ function pointLabels(){
 function renderPoints(){
  $('points').replaceChildren();const items=pointLabels();for(const p of items){const b=document.createElement('button');b.type='button';b.className='point';b.textContent=lang==='ja'?p.label.replace('おいしい','美味しい').replace('おすすめしたい','人に勧めたい'):p.label;b.setAttribute('aria-pressed',String(selected.has(p.key)));b.addEventListener('click',()=>{selected.has(p.key)?selected.delete(p.key):selected.add(p.key);b.setAttribute('aria-pressed',String(selected.has(p.key)));updateGenerate();});$('points').append(b);}updateGenerate();
 }
-function updateGenerate(){$('generate').disabled=busy||(!selected.size&&!$('freeWord').value.trim());}
+
+// 2026-11-30 店ごとの品目の質問。品目は assets/review-common/items.js（正本＝MEOシステム/口コミページ_品目の質問_20261130/品目_*.json）。
+const ITEM_Q={food:{ja:'何が美味しかったですか。',en:'What did you enjoy most?',zh:'哪道菜最好吃？',ko:'무엇이 가장 맛있었나요?',say:i=>i+'が美味しかったです'},
+ relax:{ja:'どの施術を受けましたか。',en:'Which treatment did you have?',zh:'您体验了哪项服务？',ko:'어떤 시술을 받으셨나요?',say:i=>i+'を受けました'},
+ gym:{ja:'どのメニューを受けましたか。',en:'Which program did you try?',zh:'您体验了哪个项目？',ko:'어떤 프로그램을 받으셨나요?',say:i=>i+'を受けました'},
+ clinic:{ja:'どの施術を受けましたか。',en:'Which treatment did you have?',zh:'您接受了哪项治疗？',ko:'어떤 시술을 받으셨나요?',say:i=>i+'を受けました'}};
+const ITEM_OTHER={ja:'その他',en:'Other',zh:'其他',ko:'기타'},ITEM_OTHER_PH={ja:'選択肢にないものを書いてください',en:'Please write it here',zh:'请在此填写',ko:'여기에 적어 주세요'};
+const STORE_ITEMS=window.reviewStoreItems||{};
+const pickedItems=new Set();
+function itemPhrases(){const c=STORE_ITEMS[STORE_ID];if(!c)return[];const q=ITEM_Q[c.kind];const o=$('itemOther')&&!$('itemOther').hidden?$('itemOther').value.trim():'';return[...[...pickedItems].filter(x=>x!=='__other'),...(o?[o]:[])].map(q.say);}
+function renderItems(){const c=STORE_ITEMS[STORE_ID];if(!c||!$('itemBlock'))return;const q=ITEM_Q[c.kind];$('itemBlock').hidden=false;$('itemTitle').textContent=q[lang]||q.ja;$('pointsTitle').hidden=false;$('pointsTitle').textContent={ja:'ほかに印象に残ったことはありますか。',en:'Anything else that stood out?',zh:'还有其他印象深刻的地方吗？',ko:'그 밖에 인상 깊었던 점이 있나요?'}[lang]||'';
+ $('items').replaceChildren();for(const it of [...c.items,'__other']){const b=document.createElement('button');b.type='button';b.className='point';b.textContent=it==='__other'?(ITEM_OTHER[lang]||ITEM_OTHER.ja):it;b.setAttribute('aria-pressed',String(pickedItems.has(it)));b.addEventListener('click',()=>{pickedItems.has(it)?pickedItems.delete(it):pickedItems.add(it);b.setAttribute('aria-pressed',String(pickedItems.has(it)));if(it==='__other'){$('itemOther').hidden=!pickedItems.has(it);if(!$('itemOther').hidden)$('itemOther').focus();}updateGenerate();});$('items').append(b);}
+ $('itemOther').placeholder=ITEM_OTHER_PH[lang]||ITEM_OTHER_PH.ja;$('itemOther').oninput=updateGenerate;}
+function updateGenerate(){$('generate').disabled=busy||(!selected.size&&!pickedItems.size&&!$('freeWord').value.trim());}
 const publicStores=new Set(["locations_5578260952676210890", "locations_12332122902027297880", "locations_2627626953772130095", "locations_14391760168482892177", "locations_5106899372643700327", "locations_1959110751756847691", "locations_13828016303183421848", "locations_12710891692154182344", "locations_4456760885406966783", "locations_10230344167681762018", "locations_14671860755109416873", "locations_12301127793604271342", "locations_5780589838975014369", "locations_9518356864474251537", "locations_3901960261682938856", "locations_2654171132731280268", "locations_2965085144069334569"]);
 async function publicDraft(chosen,free) {
  // 自由記述だけの場合は通信せず、本人の文章をそのまま表示。
@@ -86,16 +99,21 @@ async function publicDraft(chosen,free) {
 }
 async function generate(){
  if(busy||!ready)return;busy=true;updateGenerate();$('regenerate').disabled=true;status('loading');
- const chosen=pointLabels().filter(p=>selected.has(p.key)).map(p=>p.label),free=$('freeWord').value.trim();
+ const chosen=pointLabels().filter(p=>selected.has(p.key)).map(p=>p.label),itemFree=[...pickedItems].filter(x=>x!=='__other').concat(!$('itemOther').hidden&&$('itemOther').value.trim()?[$('itemOther').value.trim()]:[]).join(', '),free=lang==='ja'?$('freeWord').value.trim():[$('freeWord').value.trim(),itemFree].filter(Boolean).join(' / ');
  try{
   let draft;
-  if(LOCAL_PREVIEW){draft=[...chosen,free].filter(Boolean).join(lang==='ja'?'。\n':'\n');}
-  else{
+  const FAM={food:'food',japanese:'food',chinese:'food',red:'food',flower:'food',spa:'relax','spa-dark':'relax',airy:'relax',relax:'relax',fitness:'gym',gym:'gym',clinic:'clinic'};
+  const kind=(STORE_ITEMS[STORE_ID]||{}).kind||FAM[(store&&store.family)||'']||'relax';
+  const itemNames=[...[...pickedItems].filter(x=>x!=='__other'),...(!$('itemOther').hidden&&$('itemOther').value.trim()?[$('itemOther').value.trim()]:[])];
+  const pointKeys=pointLabels().filter(p=>selected.has(p.key)).map(p=>p.key);
+  if(lang==='ja'&&window.reviewCompose){draft=window.reviewCompose(kind,itemNames,pointKeys,free);}
+  else if(LOCAL_PREVIEW){draft=[...chosen,free].filter(Boolean).join(lang==='ja'?'。\n':'\n');}
+  else if(!draft){
    if(publicStores.has(STORE_ID)){draft=await publicDraft(chosen,free);}else{const r=await fetch('/api/generate-content',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({locationId:STORE_ID,type:'review_draft',words:[...chosen,free].filter(Boolean),language:lang,qrToken:params.get('t')||''})});
    if(!r.ok)throw new Error('response');const d=await r.json();draft=d.text||d.content||d.draft||d.result;if(typeof draft!=='string'||!draft.trim())throw new Error('empty');}
   }
   if(draft===null)return;
-  $('draft').value=PREVIEW?window.reviewSentenceLines(draft):draft;$('consent').checked=false;$('copy').disabled=true;$('manualNext').hidden=true;show('confirm');if(LOCAL_PREVIEW)status('previewDraft');if(!surveyTracked){track('survey');surveyTracked=true;}track('ai');
+  $('draft').value=draft;$('consent').checked=false;$('copy').disabled=true;$('manualNext').hidden=true;show('confirm');if(LOCAL_PREVIEW)status('previewDraft');if(!surveyTracked){track('survey');surveyTracked=true;}track('ai');
  }catch{status('generateError');}finally{busy=false;updateGenerate();$('regenerate').disabled=false;}
 }
 async function init(){
