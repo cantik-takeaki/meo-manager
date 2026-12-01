@@ -22,8 +22,9 @@ test('星だけの高評価は事実を補わず、低評価は確認待ち',asy
  const high=await propose(rv('FOUR',''),[],()=>{throw Error('unexpected')});assert.equal(high.approved,true);
  assert.equal((await propose(rv('TWO',''),[],async()=>positive())).approved,false);
 });
-test('英語の口コミに日本語の返信を自動送信しない',async()=>{
- assert.equal(validateReply(rv('FIVE','Lovely coffee.'),'コーヒーを楽しんでいただけてうれしいです。',[]),false);
+test('外国語の口コミにも日本語で返し、日本語でない返信は通さない（2026-12-01 社長指示）',async()=>{
+ assert.equal(validateReply(rv('FIVE','Lovely coffee.'),'コーヒーを楽しんでいただけてうれしいです。',[]),true);
+ assert.equal(validateReply(rv('FIVE','Lovely coffee.'),'Thank you for visiting.',[]),false);
 });
 test('自動翻訳付き口コミは原語で照合し、硬い定型句を一度書き直す',async()=>{
  const values=[JSON.stringify({intent:'positive',reply:'喜んでいただけて何よりです。'}),positive(),'PASS'];
