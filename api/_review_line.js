@@ -82,6 +82,7 @@ export async function formatBubble(q) {
       { type: 'text', text: q.replace ? '差し替える文（まだ送っていません）' : '返信案（まだ送っていません）', weight: 'bold', size: 'sm', color: '#0a2e5c' },
       ...((copy || '（返信案を作れませんでした）').split(/\n\s*\n/).map(part => t(part))),
       ...(q.warnings && q.warnings.length ? [t(`注意：${q.warnings.join('・')} が含まれています`, { color: '#b91c1c', size: 'xs' })] : []),
+      ...(/^(?:型の検査|AIの案|AIが使えない)/.test(String(q.reason||'')) ? [t(`確認：${clip(q.reason, 80)}`, { color: '#b91c1c', size: 'xs' })] : []),
       t(`番号 ${q.id}`, { color: '#94a3b8', size: 'xxs' }),
     ] },
     footer: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
