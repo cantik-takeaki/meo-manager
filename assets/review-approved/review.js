@@ -19,7 +19,8 @@ let lang=(I18N[params.get('lang')]?params.get('lang'):'ja'),store=null,survey=nu
 let selected=new Set(),surveyTracked=false,leadBusy=false,leadRegistered=false;
 const stages=['rating','comment','confirm','google','feedback','done','stopped'];
 function text(key){
- const value=I18N[lang][key]??I18N.ja[key]??key;
+ const pk=key==='thanksVisit'&&document.body.dataset.family==='pickup'?{ja:'ご利用ありがとうございました。',en:'Thank you for choosing us.',zh:'感谢您的惠顾。',ko:'이용해 주셔서 감사합니다.'}[lang]:null;
+ const value=pk??I18N[lang][key]??I18N.ja[key]??key;
  return (lang==='ja'||lang==='zh') && typeof value==='string' ? window.reviewSentenceLines(value) : value;
 }
 function status(key){$('status').textContent=key?text(key):'';}
@@ -59,6 +60,7 @@ function renderPoints(){
 
 // 2026-11-30 店ごとの品目の質問。品目は assets/review-common/items.js（正本＝MEOシステム/口コミページ_品目の質問_20261130/品目_*.json）。
 const ITEM_Q={food:{ja:'何が美味しかったですか。',en:'What did you enjoy most?',zh:'哪道菜最好吃？',ko:'무엇이 가장 맛있었나요?',say:i=>i+'が美味しかったです'},
+ pickup:{ja:'どの家電を回収しましたか。',en:'Which appliances did we pick up?',zh:'我们回收了哪些家电？',ko:'어떤 가전을 수거했나요?',say:i=>i+'を回収してもらいました'},
  relax:{ja:'どの施術を受けましたか。',en:'Which treatment did you have?',zh:'您体验了哪项服务？',ko:'어떤 시술을 받으셨나요?',say:i=>i+'を受けました'},
  gym:{ja:'どのメニューを受けましたか。',en:'Which program did you try?',zh:'您体验了哪个项目？',ko:'어떤 프로그램을 받으셨나요?',say:i=>i+'を受けました'},
  clinic:{ja:'どの施術を受けましたか。',en:'Which treatment did you have?',zh:'您接受了哪项治疗？',ko:'어떤 시술을 받으셨나요?',say:i=>i+'を受けました'}};
@@ -102,7 +104,7 @@ async function generate(){
  const chosen=pointLabels().filter(p=>selected.has(p.key)).map(p=>p.label),itemFree=[...pickedItems].filter(x=>x!=='__other').concat(!$('itemOther').hidden&&$('itemOther').value.trim()?[$('itemOther').value.trim()]:[]).join(', '),free=lang==='ja'?$('freeWord').value.trim():[$('freeWord').value.trim(),itemFree].filter(Boolean).join(' / ');
  try{
   let draft;
-  const FAM={food:'food',japanese:'food',chinese:'food',red:'food',flower:'food',spa:'relax','spa-dark':'relax',airy:'relax',relax:'relax',fitness:'gym',gym:'gym',clinic:'clinic'};
+  const FAM={pickup:'pickup',food:'food',japanese:'food',chinese:'food',red:'food',flower:'food',spa:'relax','spa-dark':'relax',airy:'relax',relax:'relax',fitness:'gym',gym:'gym',clinic:'clinic'};
   const kind=(STORE_ITEMS[STORE_ID]||{}).kind||FAM[(store&&store.family)||'']||'relax';
   const itemNames=[...[...pickedItems].filter(x=>x!=='__other'),...(!$('itemOther').hidden&&$('itemOther').value.trim()?[$('itemOther').value.trim()]:[])];
   const pointKeys=pointLabels().filter(p=>selected.has(p.key)).map(p=>p.key);

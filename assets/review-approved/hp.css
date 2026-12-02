@@ -125,3 +125,24 @@ body[data-slug=jeans][data-hp] .hero-photo img{object-fit:contain}
  body[data-slug=myondong][data-hp] .brand-hero{min-height:210px}
 }
 @media(max-width:600px){body[data-slug=myondong] .site-header{height:60px}body[data-slug=myondong] .brand-hero .brand-copy{padding-block:7px}body[data-slug=myondong] .progress{padding-block:7px}}
+
+/* 総合トランステック：サイト（demo.cantik.co.jp/transtec）と同じ赤ピンク・白地・斜めの帯・斜体の英字 */
+body[data-hp=transtec]{--brand:#e01767;--gold:#e01767;--on-brand:#fff;--hero-ground:#fff;--ground:#fff;background:#fff}
+body[data-hp=transtec] .site-header{background:#fff;border-bottom:3px solid #e01767;height:64px}
+body[data-hp=transtec] .hp-logo{max-width:220px;max-height:30px}
+body[data-hp=transtec] .brand-hero{display:flex;flex-direction:column;min-height:0;background:#fff;border-bottom:0;outline:0}
+body[data-hp=transtec] .brand-hero::after{display:none}
+body[data-hp=transtec] .hero-photo{position:relative;order:-1;height:220px;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 82%,0 100%)}
+body[data-hp=transtec] .hero-photo img{object-position:center 45%}
+body[data-hp=transtec] .hero-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(20,20,24,.55),rgba(20,20,24,.1) 70%)}
+body[data-hp=transtec] .hp-kicker{position:absolute;left:22px;top:52px;z-index:1;font:italic 400 46px/1 "Fugaz One",sans-serif;letter-spacing:.02em;color:transparent;-webkit-text-stroke:1.5px #fff}
+body[data-hp=transtec] .brand-copy{position:relative;margin-top:-34px;padding:0 24px 22px;color:#151515;text-align:left}
+body[data-hp=transtec] .brand-copy::before{content:"";display:block;width:56px;height:6px;margin:0 0 14px;background:#e01767;transform:skewX(-20deg)}
+body[data-hp=transtec] .genre{margin:0 0 6px;font:600 13px/1.4 "Oswald","Zen Kaku Gothic New",sans-serif;letter-spacing:.06em;color:#e01767}
+body[data-hp=transtec] .brand-copy h1{font-family:"Zen Kaku Gothic New",sans-serif;font-weight:900;font-size:30px;letter-spacing:.02em;color:#151515}
+body[data-hp=transtec] .area{margin-top:6px;font-size:13px;color:#55555c}
+body[data-hp=transtec] .hero-thanks{margin-top:12px;font-size:14px;font-weight:700;color:#151515}
+body[data-hp=transtec] .primary{border-radius:6px;font-weight:700;letter-spacing:.04em;box-shadow:0 6px 14px rgba(224,23,103,.22)}
+body[data-hp=transtec] .progress li[aria-current=step] span{background:#e01767;color:#fff}
+body[data-hp=transtec] .primary:disabled{box-shadow:none}
+@media (min-width:768px){body[data-hp=transtec] .hero-photo{height:300px}body[data-hp=transtec] .hp-kicker{font-size:64px;left:40px;top:70px}body[data-hp=transtec] .brand-copy{padding:0 40px 26px}body[data-hp=transtec] .brand-copy h1{font-size:36px}}

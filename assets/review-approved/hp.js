@@ -7,6 +7,8 @@ window.applyHPTheme = function(store) {
   if(hp.body)v.setProperty('--sans',hp.body);
   if(hp.texture)v.setProperty('--hp-texture',`url("${new URL(hp.texture,document.baseURI).href}")`);
   if(hp.hero)document.getElementById('storePhoto').src=hp.hero;
+  if(hp.fontsHref&&!document.querySelector('link[data-hp-fonts]')){const l=document.createElement('link');l.rel='stylesheet';l.href=hp.fontsHref;l.dataset.hpFonts='1';document.head.append(l);}
+  if(hp.kicker){const k=document.createElement('span');k.className='hp-kicker';k.textContent=hp.kicker;k.setAttribute('aria-hidden','true');document.querySelector('.hero-photo')?.append(k);}
   if(hp.logo){
     const img=document.createElement('img');img.src=hp.logo;img.alt=store.displayName;img.className='hp-logo';
     if(hp.logoCrop){

@@ -1,4 +1,10 @@
 (function(data){if(typeof module!=='undefined')module.exports=data;else window.reviewChoices=data;})({
+  "pickup": {
+    "ja": ["時間どおりに来てくれた", "運び出しが丁寧", "説明が分かりやすい", "料金が分かりやすい", "予約が簡単", "スタッフが親切", "また頼みたい", "感謝を伝えたい"],
+    "en": ["They arrived on time", "They carried things out carefully", "The explanation was clear", "The price was easy to understand", "Booking was easy", "The staff were kind", "Would use again", "I want to say thank you"],
+    "zh": ["准时到达", "搬运很仔细", "说明很清楚", "价格清楚易懂", "预约很简单", "工作人员很亲切", "还想再委托", "想表达感谢"],
+    "ko": ["시간에 맞춰 와 주었다", "반출이 꼼꼼했다", "설명이 알기 쉬웠다", "요금이 알기 쉬웠다", "예약이 간단했다", "직원이 친절했다", "다시 맡기고 싶다", "감사를 전하고 싶다"]
+  },
   "clinic": {
     "ja": [
       "説明が分かりやすかった",
