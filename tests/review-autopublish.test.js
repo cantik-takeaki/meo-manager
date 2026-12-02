@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { autoPublishable, autoPublishStale } from '../lib/review-autopublish.js';
+
+const H = 3600 * 1000, now = Date.parse('2026-12-10T00:00:00Z');
+const base = { id: 'a1', status: 'pending', reviewId: 'r1', locationName: 'accounts/1/locations/2', reply: 'ご来店ありがとうございます。', star: 5, review: 'とても丁寧でした。', store: '店', createdAt: new Date(now - 73 * H).toISOString() };
+const ok = { now, alerted: new Set(['r1']), latestId: 'a1' };
+
+test('3日たった星5の承認待ちは公開してよい', () => assert.equal(autoPublishable(base, ok), ''));
+test('3日たっていなければ公開しない', () => assert.equal(autoPublishable({ ...base, createdAt: new Date(now - 71 * H).toISOString() }, ok), '3日たっていない'));
+test('店へ届いた記録が無ければ公開しない', () => assert.match(autoPublishable(base, { ...ok, alerted: new Set() }), /通知/));
+test('星3以下は公開しない', () => assert.match(autoPublishable({ ...base, star: 3 }, ok), /星3以下/));
+test('苦情は公開しない', () => assert.match(autoPublishable({ ...base, review: '対応が悪く二度と行きません。最悪でした。' }, ok), /苦情/));
+test('最新でない案は公開しない', () => assert.match(autoPublishable(base, { ...ok, latestId: 'b2' }), /最新/));
+test('承認済み・試験カードは公開しない', () => {
+  assert.equal(autoPublishable({ ...base, status: 'sent' }, ok), '承認待ちではない');
+  assert.equal(autoPublishable({ ...base, controlTest: true }, ok), '承認待ちではない');
+});
+
+function store(init) {
+  const kv = new Map(Object.entries(init));
+  return { kv, kvGet: async k => kv.get(k) ?? null, kvSet: async (k, v) => { kv.set(k, v); }, kvScanKeys: async () => [...kv.keys()].filter(k => k.startsWith('rv_pending_')) };
+}
+
+test('公開した記録を残し、二度目は送らない', async () => {
+  const s = store({ rv_pending_a1: base, review_line_alerted: ['r1'], rv_latest_r1: 'a1' });
+  let calls = 0;
+  const publish = async () => { calls++; return { status: 'sent', text: 'ok' }; };
+  const r1 = await autoPublishStale({ ...s, publish, prefix: 'rv_pending_', now });
+  assert.equal(r1.published.length, 1);
+  assert.equal(s.kv.get('rv_pending_a1').status, 'sent');
+  assert.equal(s.kv.get('rv_pending_a1').by, 'auto-3days');
+  await autoPublishStale({ ...s, publish, prefix: 'rv_pending_', now });
+  assert.equal(calls, 1);
+});
+
+test('点検だけのときは送らない', async () => {
+  const s = store({ rv_pending_a1: base, review_line_alerted: ['r1'], rv_latest_r1: 'a1' });
+  let calls = 0;
+  const r = await autoPublishStale({ ...s, publish: async () => { calls++; return { status: 'sent' }; }, prefix: 'rv_pending_', now, dryRun: true });
+  assert.equal(calls, 0);
+  assert.equal(r.due.length, 1);
+  assert.equal(s.kv.get('rv_pending_a1').status, 'pending');
+});
+
+test('送信の失敗は記録して再送しない', async () => {
+  const s = store({ rv_pending_a1: base, review_line_alerted: ['r1'], rv_latest_r1: 'a1' });
+  const r = await autoPublishStale({ ...s, publish: async () => { throw new Error('通信'); }, prefix: 'rv_pending_', now });
+  assert.equal(r.failed.length, 1);
+  assert.equal(s.kv.get('rv_pending_a1').status, 'needs_check');
+});

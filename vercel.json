@@ -118,6 +118,10 @@
     {
       "path": "/api/admin?action=cron-review-reply&slot=23",
       "schedule": "15 23 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-review-autopublish",
+      "schedule": "45 1 * * *"
     }
   ]
 }

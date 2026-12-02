@@ -423,7 +423,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history');
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history');
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -1677,6 +1677,16 @@ export default async function handler(req, res) {
   if (action === 'review-preview' && req.method === 'POST') {
     const {previewReview}=await import('../lib/review-run.js');
     return previewReview(req,res);
+  }
+  // 店へ知らせてから3日返事が無い口コミの返信をGoogleへ公開する（社長指示 2026-12-03・承認例外⑦）。
+  if (req.method === 'GET' && action === 'cron-review-autopublish') {
+    const { autoPublishStale } = await import('../lib/review-autopublish.js');
+    const { publishConfirmedReview } = await import('../lib/review-confirmation-publish.js');
+    const { kvScanKeys } = await import('./_kv.js');
+    if ((await kvGet('review_autoreply_mode') || 'draft') === 'off') return res.json({ skipped: '口コミの自動返信が止まっています' });
+    const out = await autoPublishStale({ kvScanKeys, kvGet, kvSet, publish: publishConfirmedReview, prefix: PENDING_PREFIX, max: 10, dryRun: req.query.inspect === '1' });
+    if (req.query.inspect !== '1') await kvSet('cron_review_autopublish_last', { at: new Date().toISOString(), ...out });
+    return res.json(out);
   }
   if (req.method === 'GET' && action === 'cron-review-reply') {
     const { runReviews } = await import('../lib/review-run.js');
