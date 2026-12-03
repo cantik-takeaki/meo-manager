@@ -428,7 +428,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'cron-post-autopublish');
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -443,6 +443,14 @@ export default async function handler(req, res) {
 
 
   // 週1のGoogle投稿の事前確認（社長指示 2026-12-03）。KV post_confirmation_enabled が true のときだけ送る・公開する。
+  // 投稿の事前確認の入・切（機械用の合言葉だけ。社長指示 2026-12-03「このPCでもできるようにしろ」）。
+  if(action==='post-confirm-switch'){
+    if(req.method!=='POST'||!_cronAuthOk)return res.status(405).json({error:'機械用の入口です'});
+    if(typeof (req.body||{}).enabled!=='boolean')return res.status(400).json({error:'enabled を true か false で指定してください'});
+    await kvSet('post_confirmation_enabled',req.body.enabled);
+    await kvSet('post_confirmation_switch_log',[{at:new Date().toISOString(),enabled:req.body.enabled},...((await kvGet('post_confirmation_switch_log'))||[])].slice(0,20));
+    return res.json({enabled:await kvGet('post_confirmation_enabled')===true});
+  }
   if(['post-confirm-queue','post-confirm-inventory','cron-post-autopublish','post-approve','post-edit'].includes(action)){
     const {handlePostConfirmation}=await import('../lib/post-confirmation-admin.js');
     return handlePostConfirmation(action,req,res);
