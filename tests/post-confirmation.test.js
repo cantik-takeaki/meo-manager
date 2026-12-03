@@ -1,0 +1,305 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { queuePost, postAction, autoPublishPosts, postInventory, postRevision, postId, POST_PREFIX, POST_ENABLED_KEY, POST_NOTICE } from '../lib/post-confirmation.js';
+import { postBubble, signPostAccess, verifyPostAccess, postConfirmationPage, postEmail, postPageUrl } from '../lib/post-confirmation-view.js';
+import { buildLocalPostBody, publishLocalPost } from '../lib/gbp-local-post.js';
+import { signEmailAccess } from '../lib/review-confirmation-mail.js';
+
+const H = 3600000, T0 = Date.parse('2026-12-08T01:00:00Z');
+const storeGroup = 'C' + 'a'.repeat(32), otherGroup = 'C' + 'b'.repeat(32), staffGroup = 'C' + 'c'.repeat(32);
+const routes = { version: 1, enabled: true, routes: [
+  { storeId: '111', channel: 'line', to: storeGroup, verified: true, source: '照合済み', verifiedAt: '2026-11-17T00:00:00Z' },
+  { storeId: '222', channel: 'line', to: otherGroup, verified: true, source: '照合済み', verifiedAt: '2026-11-17T00:00:00Z' },
+  { storeId: '333', channel: 'email', to: 'shop@example.jp', verified: true, source: '照合済み', verifiedAt: '2026-11-17T00:00:00Z' },
+] };
+const managed = ['111', '222', '333', '444', '555'].map(n => ({ locationName: 'accounts/9/locations/' + n, title: '試験店' + n }));
+const input = { locationName: 'accounts/9/locations/111', summary: '新橋の試験店から今週のお知らせです。\n宴会コースのご予約を承っております。', mediaUrl: 'https://cantik.co.jp/wp-content/uploads/test.jpg', callToActionType: 'BOOK', callToActionUrl: 'https://example.jp/yoyaku', week: '2026w50', slug: 'shiken' };
+
+function fixture({ enabled = true, now = T0 } = {}) {
+  const kv = new Map([[POST_ENABLED_KEY, enabled]]);
+  const sent = [], published = [], staff = [];
+  let clock = now;
+  const deps = {
+    get: async k => kv.has(k) ? structuredClone(kv.get(k)) : null,
+    set: async (k, v) => { kv.set(k, structuredClone(v)); },
+    getMany: async ks => ks.map(k => kv.has(k) ? structuredClone(kv.get(k)) : null),
+    cas: async (k, old, next) => { if (JSON.stringify(kv.get(k) ?? null) !== JSON.stringify(old)) return false; kv.set(k, structuredClone(next)); return true; },
+    scanKeys: async m => [...kv.keys()].filter(k => k.startsWith(m.replace('*', ''))),
+    managed, paused: [{ lid: '444' }], routes, central: { group: staffGroup },
+    line: async x => { sent.push(['line', x.to, x.record.id, postBubble(x.record)]); return { accepted: true }; },
+    email: async x => { sent.push(['email', x.to, x.record.id]); return { accepted: true }; },
+    publish: async p => { published.push(p.id); return { status: 'published', postName: 'accounts/9/locations/111/localPosts/1', text: '投稿が完了しました。' }; },
+    notifyStaff: async (p, t) => { staff.push([p.id, t]); },
+    now: () => new Date(clock).toISOString(),
+  };
+  return { kv, deps, sent, published, staff, tick: h => { clock += h * H; }, ms: () => clock };
+}
+const decide = (f, id, decision, extra = {}) => f.deps.get(POST_PREFIX + id).then(p => postAction({ sourceType: 'group', groupId: storeGroup, userId: 'U1', id, revision: postRevision(p), decision, ...extra }, f.deps));
+
+test('切り替えが false なら登録・操作・3日の公開のどれも何もしない', async () => {
+  const f = fixture({ enabled: false });
+  const q = await queuePost(input, f.deps);
+  assert.match(q.skipped, /無効/);
+  assert.equal(f.sent.length, 0);
+  assert.equal([...f.kv.keys()].some(k => k.startsWith(POST_PREFIX)), false);
+  const a = await postAction({ sourceType: 'group', groupId: storeGroup, userId: 'U1', id: 'a'.repeat(10), revision: 'x', decision: 'ok' }, f.deps);
+  assert.match(a.text, /受け付けていません/);
+  const r = await autoPublishPosts({ ...f.deps, now: () => T0 + 100 * H });
+  assert.match(r.skipped, /無効/);
+  assert.equal(f.published.length, 0);
+});
+
+test('登録すると店のグループへ画像つきのカードを送り、3日の案内とボタンが入る', async () => {
+  const f = fixture();
+  const q = await queuePost(input, f.deps);
+  assert.equal(q.sent, 1);
+  assert.equal(f.sent[0][1], storeGroup);
+  const bubble = f.sent[0][3], json = JSON.stringify(bubble);
+  assert.equal(bubble.hero.url, input.mediaUrl);
+  assert.ok(json.includes(POST_NOTICE));
+  assert.deepEqual(bubble.footer.contents.map(b => b.action.data.split('&')[0]), ['pc=ok', 'pc=fix', 'pc=ng']);
+  assert.ok(bubble.footer.contents.every(b => b.action.label.length <= 20));
+  const p = f.kv.get(POST_PREFIX + q.id);
+  assert.equal(p.status, 'pending');
+  assert.equal(p.notifiedAt, new Date(T0).toISOString());
+  const inv = await postInventory({ week: '2026w50' }, f.deps);
+  assert.equal(inv.weeks['2026w50'][0].label, '承認待ち');
+});
+
+test('同じ店・同じ週の二重登録は止め、送り直さない', async () => {
+  const f = fixture();
+  const a = await queuePost(input, f.deps), b = await queuePost(input, f.deps), c = await queuePost({ ...input, summary: input.summary + '別の文です。' }, f.deps);
+  assert.equal(a.id, b.id);
+  assert.equal(b.duplicate, true);
+  assert.equal(c.duplicate, true);
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.kv.get(POST_PREFIX + a.id).summary, input.summary);
+});
+
+test('通知先が無い店・停止中の店・契約終了の店には送らない', async () => {
+  const f = fixture();
+  for (const loc of ['accounts/9/locations/555', 'accounts/9/locations/444', 'accounts/9/locations/12710891692154182344']) {
+    const r = await queuePost({ ...input, locationName: loc }, { ...f.deps, managed: [...managed, { locationName: 'accounts/9/locations/12710891692154182344', title: '終了店' }] });
+    assert.ok(r.skipped, loc);
+  }
+  assert.equal(f.sent.length, 0);
+});
+
+test('メールの店には確認ページのリンクつきで送る', async () => {
+  const f = fixture();
+  await queuePost({ ...input, locationName: 'accounts/9/locations/333' }, f.deps);
+  assert.deepEqual(f.sent.map(x => x.slice(0, 2)), [['email', 'shop@example.jp']]);
+  const p = f.kv.get(POST_PREFIX + postId('333', '2026w50'));
+  const mail = postEmail(p, postPageUrl('x'));
+  assert.ok(mail.text.includes(p.summary) && mail.text.includes(p.mediaUrl) && mail.text.includes(POST_NOTICE));
+});
+
+test('試験は社内の確認グループにだけ送り、承認してもGoogleに出さない', async () => {
+  const f = fixture();
+  await assert.rejects(queuePost({ ...input, testTo: otherGroup }, f.deps), /社内の確認グループ/);
+  const q = await queuePost({ ...input, testTo: staffGroup }, f.deps);
+  assert.deepEqual(f.sent.map(x => x[1]), [staffGroup]);
+  assert.notEqual(q.id, postId('111', '2026w50'));
+  const p = f.kv.get(POST_PREFIX + q.id);
+  const fromStore = await postAction({ sourceType: 'group', groupId: storeGroup, userId: 'U1', id: q.id, revision: postRevision(p), decision: 'ok' }, f.deps);
+  assert.match(fromStore.text, /見つかりません/);
+  const r = await postAction({ sourceType: 'group', groupId: staffGroup, userId: 'U1', id: q.id, revision: postRevision(p), decision: 'ok' }, f.deps);
+  assert.match(r.text, /Googleには投稿していません/);
+  assert.equal(f.published.length, 0);
+  f.tick(100);
+  await autoPublishPosts(f.deps);
+  assert.equal(f.published.length, 0);
+});
+
+test('承認するとGoogleへ1回だけ投稿し、同時に押されても二重に出さない', async () => {
+  const f = fixture();
+  const { id } = await queuePost(input, f.deps);
+  await Promise.all(Array.from({ length: 8 }, () => decide(f, id, 'ok')));
+  assert.deepEqual(f.published, [id]);
+  const p = f.kv.get(POST_PREFIX + id);
+  assert.equal(p.status, 'published');
+  assert.equal(p.postName, 'accounts/9/locations/111/localPosts/1');
+  const again = await decide(f, id, 'ok');
+  assert.match(again.text, /処理済み/);
+  f.tick(100);
+  await autoPublishPosts(f.deps);
+  assert.equal(f.published.length, 1);
+});
+
+test('別の店のグループからは操作できない', async () => {
+  const f = fixture();
+  const { id } = await queuePost(input, f.deps);
+  const p = f.kv.get(POST_PREFIX + id);
+  for (const decision of ['ok', 'fix', 'ng']) {
+    const r = await postAction({ sourceType: 'group', groupId: otherGroup, userId: 'U2', id, revision: postRevision(p), decision }, f.deps);
+    assert.match(r.text, /見つかりません/);
+  }
+  assert.equal(f.kv.get(POST_PREFIX + id).status, 'pending');
+});
+
+test('直してほしい：直し待ちにして次の発言を記録し、当社へ知らせ、自動では出さない', async () => {
+  const f = fixture();
+  const { id } = await queuePost(input, f.deps);
+  const r = await decide(f, id, 'fix');
+  assert.match(r.text, /直したい所/);
+  assert.equal(f.kv.get(POST_PREFIX + id).status, 'fix_requested');
+  const other = await postAction({ action: 'text', sourceType: 'group', groupId: storeGroup, userId: 'U9', text: '関係ない会話' }, f.deps);
+  assert.equal(other.ignore, true);
+  const t = await postAction({ action: 'text', sourceType: 'group', groupId: storeGroup, userId: 'U1', text: '料金を4,980円に直してください。' }, f.deps);
+  assert.match(t.text, /受け付けました/);
+  assert.deepEqual(f.kv.get(POST_PREFIX + id).fixRequests.map(x => x.text), ['料金を4,980円に直してください。']);
+  assert.deepEqual(f.staff.map(x => x[0]), [id]);
+  const after = await postAction({ action: 'text', sourceType: 'group', groupId: storeGroup, userId: 'U1', text: '雑談です' }, f.deps);
+  assert.equal(after.ignore, true);
+  assert.match((await decide(f, id, 'ok')).text, /処理済み/);
+  f.tick(100);
+  await autoPublishPosts(f.deps);
+  assert.equal(f.published.length, 0);
+  const inv = await postInventory({ week: '2026w50' }, f.deps);
+  assert.equal(inv.weeks['2026w50'][0].label, '直し待ち');
+});
+
+test('直した版を登録し直すと送り直し、3日を数え直す。古いカードの承認は効かない', async () => {
+  const f = fixture();
+  const { id } = await queuePost(input, f.deps);
+  const old = postRevision(f.kv.get(POST_PREFIX + id));
+  await decide(f, id, 'fix');
+  f.tick(50);
+  const q = await queuePost({ ...input, summary: input.summary + '\n料金は4,980円です。' }, f.deps);
+  assert.equal(q.id, id);
+  assert.equal(f.sent.length, 2);
+  const p = f.kv.get(POST_PREFIX + id);
+  assert.equal(p.status, 'pending');
+  assert.equal(p.notifiedAt, new Date(T0 + 50 * H).toISOString());
+  assert.equal(p.history.length, 1);
+  const stale = await postAction({ sourceType: 'group', groupId: storeGroup, userId: 'U1', id, revision: old, decision: 'ok' }, f.deps);
+  assert.match(stale.text, /更新されています/);
+  f.tick(71);
+  assert.equal((await autoPublishPosts(f.deps)).published.length, 0);
+  f.tick(2);
+  assert.equal((await autoPublishPosts(f.deps)).published.length, 1);
+});
+
+test('今回は出さない：送らないにして、3日たっても出さない', async () => {
+  const f = fixture();
+  const { id } = await queuePost(input, f.deps);
+  const r = await decide(f, id, 'ng');
+  assert.match(r.text, /出さない/);
+  assert.equal(f.kv.get(POST_PREFIX + id).status, 'rejected');
+  f.tick(100);
+  await autoPublishPosts(f.deps);
+  assert.equal(f.published.length, 0);
+});
+
+test('3日で公開：通知から72時間たった承認待ちだけを出し、点検だけのときは出さない', async () => {
+  const f = fixture();
+  const { id } = await queuePost(input, f.deps);
+  f.tick(71);
+  assert.equal((await autoPublishPosts(f.deps)).published.length, 0);
+  f.tick(2);
+  const dry = await autoPublishPosts({ ...f.deps, dryRun: true });
+  assert.equal(dry.due.length, 1);
+  assert.equal(f.published.length, 0);
+  const r = await autoPublishPosts(f.deps);
+  assert.equal(r.published.length, 1);
+  const p = f.kv.get(POST_PREFIX + id);
+  assert.equal(p.status, 'published');
+  assert.equal(p.by, 'auto-3days');
+  assert.equal((await postInventory({ week: '2026w50' }, f.deps)).weeks['2026w50'][0].label, '3日で公開');
+  await autoPublishPosts({ ...f.deps, now: () => f.ms() + 10 * H });
+  assert.equal(f.published.length, 1);
+});
+
+test('通知が届いていないものは3日たっても出さない', async () => {
+  const f = fixture();
+  const { id } = await queuePost(input, { ...f.deps, line: async () => ({ accepted: false, reason: 'LINE HTTP 500' }) });
+  assert.equal(f.kv.get(POST_PREFIX + id).notifiedAt, null);
+  f.tick(200);
+  const r = await autoPublishPosts(f.deps);
+  assert.equal(r.published.length, 0);
+  assert.deepEqual(r.held[0][1], '店への通知が届いた記録が無い');
+  // 結果の分からない送信は、登録し直しても送り直さない
+  await queuePost(input, f.deps);
+  assert.equal(f.kv.get(POST_PREFIX + id).deliveries['line:' + storeGroup].status, 'needs_check');
+});
+
+test('3日の公開は1日の上限で止まる', async () => {
+  const f = fixture();
+  for (const w of ['w1', 'w2', 'w3']) await queuePost({ ...input, week: w }, f.deps);
+  f.tick(80);
+  const r = await autoPublishPosts({ ...f.deps, max: 2 });
+  assert.equal(r.published.length, 2);
+});
+
+test('Googleへの投稿は posts.js と同じ形で出し、読み返して一致と公開を確かめる', async () => {
+  const src = fs.readFileSync(new URL('../api/posts.js', import.meta.url), 'utf8');
+  for (const s of ["topicType: topicType || 'STANDARD'", 'callToAction: { actionType: callToActionType, url: callToActionUrl }', "media: [{ mediaFormat: 'PHOTO', sourceUrl: mediaUrl }]"]) assert.ok(src.includes(s), s);
+  assert.deepEqual(buildLocalPostBody({ summary: 'a', callToActionType: 'BOOK', callToActionUrl: 'https://x', mediaUrl: 'https://i' }),
+    { topicType: 'STANDARD', summary: 'a', callToAction: { actionType: 'BOOK', url: 'https://x' }, media: [{ mediaFormat: 'PHOTO', sourceUrl: 'https://i' }] });
+  const p = { id: 'a'.repeat(10), store: '試験店111', storeId: '111', locationName: managed[0].locationName, summary: input.summary, mediaUrl: input.mediaUrl, callToActionType: 'BOOK', callToActionUrl: input.callToActionUrl, topicType: 'STANDARD' };
+  const run = async (listed, readBack) => {
+    const calls = [];
+    const request = async (url, opts = {}) => {
+      calls.push([opts.method || 'GET', url, opts.body]);
+      if (url.includes('?pageSize')) return Response.json({ localPosts: listed });
+      if (opts.method === 'POST') return Response.json({ name: managed[0].locationName + '/localPosts/9', state: 'LIVE' });
+      return Response.json(readBack);
+    };
+    const r = await publishLocalPost(p, { managed, unavailable: () => false, token: async () => 'tok', request });
+    return { r, calls };
+  };
+  const ok = await run([], { summary: input.summary, state: 'LIVE' });
+  assert.equal(ok.r.status, 'published');
+  assert.deepEqual(JSON.parse(ok.calls[1][2]), { languageCode: 'ja', ...buildLocalPostBody(p) });
+  assert.equal((await run([{ summary: input.summary.replace('\n', ' '), name: 'x' }], {})).r.status, 'skipped_duplicate');
+  assert.equal((await run([], { summary: '別の本文', state: 'LIVE' })).r.status, 'needs_check');
+  assert.equal((await publishLocalPost({ ...p, test: true }, { managed, unavailable: () => false, token: async () => 'tok', request: async () => { throw new Error('通信してはいけない'); } })).status, 'blocked');
+});
+
+test('メールの確認ページ：署名つきリンクだけ開け、同じサイトからのボタン操作だけ受ける', async () => {
+  const f = fixture();
+  f.kv.set('review_approve_secret', 'secret');
+  const { id } = await queuePost({ ...input, locationName: 'accounts/9/locations/333' }, f.deps);
+  const p = f.kv.get(POST_PREFIX + id);
+  const access = signPostAccess(p, 'shop@example.jp', 'secret');
+  assert.ok(verifyPostAccess(access, 'secret'));
+  assert.equal(verifyPostAccess(signEmailAccess({ id, reply: 'x' }, { channel: 'email', verified: true, storeId: '333', to: 'shop@example.jp' }, 'secret'), 'secret'), null);
+  const call = async (method, body, origin = 'https://meo.cantik.co.jp', token = access) => {
+    const res = { code: 200, headers: {}, out: '', status(n) { this.code = n; return this; }, setHeader(k, v) { this.headers[k] = v; }, send(s) { this.out = s; return this; }, end() { return this; } };
+    await postConfirmationPage({ method, query: { access: token }, headers: { origin }, body }, res, f.deps);
+    return res;
+  };
+  const view = await call('GET');
+  assert.equal(view.code, 200);
+  assert.ok(view.out.includes(p.mediaUrl) && view.out.includes(POST_NOTICE));
+  assert.equal(f.published.length, 0);
+  assert.equal((await call('POST', { confirm: 'yes', decision: 'ok' }, 'https://evil.example')).code, 403);
+  assert.equal((await call('GET', null, undefined, access.slice(0, -2) + 'xx')).code, 403);
+  const fix = await call('POST', { confirm: 'yes', decision: 'fix', fixText: '写真を店内のものに替えてください。' });
+  assert.ok(fix.out.includes('受け付けました'));
+  assert.equal(f.kv.get(POST_PREFIX + id).status, 'fix_requested');
+  assert.equal(f.published.length, 0);
+});
+
+test('公開の確認がまだの投稿は、あとで読み返すだけで出し直さない', async () => {
+  const f = fixture();
+  const { id } = await queuePost(input, { ...f.deps });
+  await decide(f, id, 'ok');
+  const p = f.kv.get(POST_PREFIX + id);
+  f.kv.set(POST_PREFIX + id, { ...p, status: 'needs_check' });
+  let live = false;
+  const verify = async () => live;
+  await autoPublishPosts({ ...f.deps, verify });
+  assert.equal(f.kv.get(POST_PREFIX + id).status, 'needs_check');
+  live = true;
+  const r = await autoPublishPosts({ ...f.deps, verify });
+  assert.equal(r.verified.length, 1);
+  assert.equal(f.kv.get(POST_PREFIX + id).status, 'published');
+  assert.equal(f.published.length, 1);
+});
+
+test('3日の公開は毎日1回の定期処理に入っている', () => {
+  const v = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.ok(v.crons.some(c => c.path === '/api/admin?action=cron-post-autopublish'));
+});

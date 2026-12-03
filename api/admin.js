@@ -417,17 +417,22 @@ export default async function handler(req, res) {
     const paused=await kvGet('meo_paused_stores')||[];
     return emailConfirmationPage(req,res,{get:kvGet,getMany:kvGetMany,set:kvSet,cas:kvCompareSet,config:await kvGet('review_confirmation_routes'),central:{},excluded:p=>unavailableCard(p,paused),bubble:formatBubble,publish:publishConfirmedReview});
   }
+  // 週1のGoogle投稿の確認ページ（メール・署名つきリンク）。社長指示 2026-12-03。中身は lib/post-confirmation*.js
+  if(action==='post-confirmation-email'){
+    const {handlePostConfirmation}=await import('../lib/post-confirmation-admin.js');
+    return handlePostConfirmation(action,req,res);
+  }
   // 管理者ログイン確認：Google連携(access_token) または メール＋パスワード(pw_session) のどちらか。
   // ★重要: Vercel Cron は管理者Cookieを持たず CRON_SECRET のBearerのみで来る。
   //   cron系アクションは、この共通ゲートより前で「CRON_SECRET一致なら通す」＝ゲートを免除する。
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history');
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'cron-post-autopublish');
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
-  if (action === 'review-approve' || action === 'review-edit') {
+  if (action === 'review-approve' || action === 'review-edit' || action === 'post-approve' || action === 'post-edit') {
     const sec = await kvGet('review_approve_secret');
     _approveAuthOk = !!sec && (req.headers.authorization || '') === `Bearer ${sec}`;
     if (!_approveAuthOk) return res.status(401).json({ text: '認証に失敗しました。' });
@@ -437,6 +442,11 @@ export default async function handler(req, res) {
   }
 
 
+  // 週1のGoogle投稿の事前確認（社長指示 2026-12-03）。KV post_confirmation_enabled が true のときだけ送る・公開する。
+  if(['post-confirm-queue','post-confirm-inventory','cron-post-autopublish','post-approve','post-edit'].includes(action)){
+    const {handlePostConfirmation}=await import('../lib/post-confirmation-admin.js');
+    return handlePostConfirmation(action,req,res);
+  }
   if(action==='review-confirmation-register'){
     if(req.method!=='POST')return res.status(405).end();
     const {storeId,groupId,dryRun}=req.body||{};
