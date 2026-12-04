@@ -358,3 +358,38 @@ test('メールと確認ページにも記事が載る', () => {
   assert.match(m.subject, /投稿と記事/);
   assert.match(m.text, /abc123/);
 });
+
+const artOnly = { locationName: 'accounts/9/locations/111', articleOnly: true, week: 'kiji20261208', slug: 'shiken', article: art };
+
+test('記事だけのカード：投稿文と画像なしで登録でき、カードとメールにGoogleの投稿が出ない', async () => {
+  const f = fixture();
+  const r = await queuePost(artOnly, f.deps);
+  assert.equal(r.sent, 1);
+  const bubble = JSON.stringify(f.sent[0][3]);
+  assert.match(bubble, /ホームページの記事の確認をお願いします/);
+  assert.match(bubble, /Googleの投稿はありません/);
+  assert.doesNotMatch(bubble, /投稿する文/);
+  const p = await f.deps.get(POST_PREFIX + r.id);
+  assert.equal(p.kind, 'article');
+  const mail = postEmail(p, postPageUrl('x'));
+  assert.match(mail.subject, /ホームページの記事の確認/);
+  assert.doesNotMatch(mail.text, /投稿する文/);
+  await assert.rejects(() => queuePost({ ...artOnly, article: null }, fixture().deps), /記事だけのカードには記事/);
+});
+
+test('記事だけのカード：承認でGoogleに出さずに記事を出してよくなる。3日でも同じ', async () => {
+  const f = fixture();
+  const r = await queuePost(artOnly, f.deps);
+  await decide(f, r.id, 'ok');
+  let inv = (await postInventory({ week: 'kiji20261208' }, f.deps)).weeks.kiji20261208[0];
+  assert.equal(inv.articleOnly, true);
+  assert.equal(inv.articlePublishable, true);
+  assert.equal(f.published.length, 0);
+  const g = fixture();
+  await queuePost(artOnly, g.deps);
+  g.tick(73);
+  await autoPublishPosts(g.deps);
+  inv = (await postInventory({ week: 'kiji20261208' }, g.deps)).weeks.kiji20261208[0];
+  assert.equal(inv.articlePublishable, true);
+  assert.equal(g.published.length, 0);
+});
