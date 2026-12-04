@@ -393,3 +393,10 @@ test('記事だけのカード：承認でGoogleに出さずに記事を出し�
   assert.equal(inv.articlePublishable, true);
   assert.equal(g.published.length, 0);
 });
+
+test('記事の題の評価の星（★☆）は通し、絵文字は止める', async () => {
+  const { normalizeArticle } = await import('../lib/post-confirmation.js');
+  assert.equal(normalizeArticle({ title: '口コミはGoogle★4.8とホットペッパー☆4.76', url: 'https://x/k/' }).title, '口コミはGoogle★4.8とホットペッパー☆4.76');
+  assert.throws(() => normalizeArticle({ title: '耳かき\u{1F442}', url: 'https://x/k/' }), /絵文字/);
+  assert.throws(() => normalizeArticle({ title: '晴れ☀', url: 'https://x/k/' }), /絵文字/);
+});
