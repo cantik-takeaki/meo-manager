@@ -303,3 +303,58 @@ test('3日の公開は毎日1回の定期処理に入っている', () => {
   const v = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.ok(v.crons.some(c => c.path === '/api/admin?action=cron-post-autopublish'));
 });
+
+// 2026-12-04 SEO記事を同じカードに載せる
+const art = { title: '新橋の中華で接待なら。全品を小皿で出すコース', url: 'https://example.jp/kakunin/abc123/', coverUrl: 'https://example.jp/cover.jpg' };
+
+test('記事の無い登録は版の計算が前と同じ（送り済みのカードを壊さない）', () => {
+  const p = { id: 'a1b2c3d4e5', storeId: '111', locationName: 'l', week: 'w', summary: 's', mediaUrl: 'm', callToActionType: 'BOOK', callToActionUrl: 'u' };
+  assert.equal(postRevision(p), postRevision({ ...p, article: null }));
+  assert.notEqual(postRevision(p), postRevision({ ...p, article: art }));
+});
+
+test('記事つきの登録は1枚のカードに投稿と記事が載り、承認で記事も出してよくなる', async () => {
+  const f = fixture();
+  const r = await queuePost({ ...input, article: art }, f.deps);
+  assert.equal(r.sent, 1);
+  const bubble = JSON.stringify(f.sent[0][3]);
+  assert.match(bubble, /ホームページの記事（まだ公開していません）/);
+  assert.match(bubble, /example\.jp\/kakunin\/abc123/);
+  assert.match(bubble, /Googleの投稿とホームページの記事の確認/);
+  let inv = (await postInventory({ week: '2026w50' }, f.deps)).weeks['2026w50'][0];
+  assert.equal(inv.article.title, art.title);
+  assert.equal(inv.articlePublishable, false);
+  await decide(f, r.id, 'ok');
+  inv = (await postInventory({ week: '2026w50' }, f.deps)).weeks['2026w50'][0];
+  assert.equal(inv.status, 'published');
+  assert.equal(inv.articlePublishable, true);
+});
+
+test('直してほしい・出さないの記事は出してよくならない。3日で公開した記事は出してよい', async () => {
+  for (const [decision, want] of [['fix', false], ['ng', false]]) {
+    const f = fixture();
+    const r = await queuePost({ ...input, article: art }, f.deps);
+    await decide(f, r.id, decision);
+    const inv = (await postInventory({ week: '2026w50' }, f.deps)).weeks['2026w50'][0];
+    assert.equal(inv.articlePublishable, want, decision);
+  }
+  const f = fixture();
+  await queuePost({ ...input, article: art }, f.deps);
+  f.tick(73);
+  await autoPublishPosts(f.deps);
+  const inv = (await postInventory({ week: '2026w50' }, f.deps)).weeks['2026w50'][0];
+  assert.equal(inv.articlePublishable, true);
+});
+
+test('記事のURLがhttpsでない・題が空なら登録しない', async () => {
+  const f = fixture();
+  await assert.rejects(queuePost({ ...input, article: { ...art, url: 'http://example.jp/' } }, f.deps), /https/);
+  await assert.rejects(queuePost({ ...input, article: { ...art, title: ' ' } }, f.deps), /題/);
+});
+
+test('メールと確認ページにも記事が載る', () => {
+  const p = { id: 'a1b2c3d4e5', store: '試験店', storeId: '333', summary: '本文', mediaUrl: 'https://x/y.jpg', callToActionType: 'BOOK', callToActionUrl: 'https://x/', article: art, status: 'pending' };
+  const m = postEmail(p, 'https://meo.cantik.co.jp/x');
+  assert.match(m.subject, /投稿と記事/);
+  assert.match(m.text, /abc123/);
+});
