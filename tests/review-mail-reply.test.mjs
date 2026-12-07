@@ -20,3 +20,10 @@ test('差出人が確認先と違えば承認しない',async()=>{const s=setup(
 test('修正の返事は承認せず社内へ知らせる',async()=>{const s=setup(),r=await s.call('2行目を直してください');assert.equal(r.status,'unclear');assert.equal(s.get().status,'pending');assert.match(s.told[0],/承認とは判断できない/);});
 test('署名の壊れたリンクは承認しない',async()=>{const s=setup(),r=await s.call('返信して良い',{access:'abc.def'});assert.equal(r.status,'invalid');assert.equal(s.get().status,'pending');});
 test('送った後に返信案が変わっていたら承認しない',async()=>{const s=setup(),old=signEmailAccess(s.get(),route,s.secret);s.setP({...s.get(),reply:'別の返信案です。'});const r=await s.call('返信して良い',{access:old});assert.equal(r.status,'stale');});
+import {emailConfirmationPage} from '../lib/review-confirmation-email-page.js';
+test('ブラウザがCRLFで送った直していない返信案は承認できる',async()=>{
+ const route2={channel:'email',verified:true,storeId:'123',to:'shop@example.invalid'};let p={id:'123456789b',controlTest:true,demoStoreId:'123',store:'試験用',star:5,name:'試験',review:'良い',reply:'ありがとうございます。\n\nまたお待ちしております。',status:'pending'};
+ const deps={config:{enabled:true,routes:[route2]},get:async k=>k==='review_approve_secret'?'fx':p,set:async()=>{},cas:async(k,o,n)=>{p=n;return true},excluded:()=>false,bubble:async()=>({}),publish:async()=>{throw Error('禁止')}};
+ let status=200;await emailConfirmationPage({method:'POST',query:{access:signEmailAccess(p,route2,'fx')},body:{confirm:'yes',decision:'ok',reply:p.reply.replace(/\n/g,'\r\n')},headers:{origin:'https://meo.cantik.co.jp'}},{setHeader(){},status(v){status=v;return this},send(){return this},end(){}},deps);
+ assert.equal(status,200);assert.equal(p.status,'demo_approved');
+});
