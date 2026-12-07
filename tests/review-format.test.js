@@ -16,7 +16,7 @@ test('業種でお礼と締めが変わり、署名は正式名になる',()=>{
   const hoshino=formatOwnerReply('説明と受付の対応にお褒めの言葉をいただき励みになります。','ほしの接骨院・整体院','',{locationId:'locations/2965085144069334569',reviewId:'a'});
   assert.match(hoshino,/^この度はご来院いただきありがとうございます。/);
   assert.match(hoshino,/\n\n-ほしの接骨院-$/);
-  const kiss=formatOwnerReply('ご来店いただきありがとうございます。\n焼き菓子を楽しんでいただけて嬉しいです。','新大久保 フラワーカフェ KISS BERRY （キスベリー）','',{reviewId:'b'});
+  const kiss=formatOwnerReply('ご来店いただきありがとうございます。\n焼き菓子を楽しんでいただけて嬉しいです。','新大久保 フラワーカフェ KISS BERRY （キスベリー）','焼き菓子がおいしかった',{reviewId:'b',maxLines:1});
   assert.match(kiss,/^この度はご来店いただきありがとうございます。\n\n焼き菓子を楽しんでいただけて嬉しいです。\n\n/);
   assert.match(kiss,/-KISS BERRY-$/);
 });
@@ -50,4 +50,42 @@ test('AIが使えないときも口コミの中身から型の一言を作り、
   assert.doesNotMatch(fallbackLine('醤油ラーメンは優しい味。',{storeName:'中国家庭料理 春夏冬',reviewId:'s'}),/スタッフ/);
   assert.match(fallbackLine('施術が丁寧でした。',{storeName:'イヤーエステ 耳舎',reviewId:'m'}),/^施術の時間を/);
   assert.match(fallbackLine('',{storeName:'ほしの接骨院・整体院',reviewId:'h'}),/^当院を選んでいただき/);
+});
+
+// 2026-12-07 社長承認「口コミ返信は5か所とも変えて」
+test('改訂①：本文のある星4〜5は一言を2行まで使える',()=>{
+  const r=formatOwnerReply('アカスリ後の肌の仕上がりを喜んでいただけて嬉しい限りです。担当の明るさまで書いていただきスタッフにも伝えます。','明洞整体院','初めてのアカスリでしたが肌がツルツルになりました',{locationId:'1467186075510941687',reviewId:'m1',star:5});
+  assert.equal(r.split('\n\n')[1],'アカスリ後の肌の仕上がりを喜んでいただけて嬉しい限りです。\n担当の明るさまで書いていただきスタッフにも伝えます。');
+  assert.deepEqual(checkReply(r,{locationId:'1467186075510941687',star:5}),[]);
+  const three=formatOwnerReply('一文目です。二文目です。三文目です。','明洞整体院','良かった',{locationId:'1467186075510941687',reviewId:'m2',star:5});
+  assert.equal(three.split('\n\n')[1].split('\n').length,2);
+});
+test('改訂②：本文の無い口コミは お礼／一言と締め1行／署名 の短い形',()=>{
+  const r=formatOwnerReply('星5つの評価を励みにしております。','明洞整体院','',{locationId:'1467186075510941687',reviewId:'m3',star:5});
+  const p=r.split('\n\n');
+  assert.equal(p.length,3);
+  assert.equal(p[1].split('\n')[0],'星5つの評価を励みにしております。');
+  assert.doesNotMatch(r,/この度はありがとうございました。/);
+  assert.deepEqual(checkReply(r,{locationId:'1467186075510941687',star:5}),[]);
+});
+test('改訂③：星3は率直なご感想へのお礼で始め、星3以外では使わない',()=>{
+  const r=formatOwnerReply('昔ながらの町中華の雰囲気を感じていただけたのは嬉しい限りです。','JEANS中華美食屋','昔ながらの町中華',{locationId:'2627626953772130095',reviewId:'j1',star:3});
+  assert.match(r,/^この度はご来店いただき率直なご感想をありがとうございます。\n\n/);
+  assert.deepEqual(checkReply(r,{locationId:'2627626953772130095',star:3}),[]);
+  assert.ok(checkReply(r,{locationId:'2627626953772130095',star:5}).some(x=>x.includes('星3以外')));
+  const h=formatOwnerReply('丁寧な説明にお褒めの言葉をいただき励みになります。','ほしの接骨院・整体院','説明が丁寧',{locationId:'2965085144069334569',reviewId:'h3',star:3});
+  assert.match(h,/^この度はご来院いただき率直なご感想をありがとうございます。/);
+});
+test('改訂④：口コミに次の予定があれば締めを合わせ、型に合わない締めは使わない',()=>{
+  const r=formatOwnerReply('二日続けてのご来店に店の皆で喜んでおります。','中国家庭料理 春夏冬','次はエビチリ定食を食べたい',{locationId:'2654171132731280268',reviewId:'s1',star:5,closing:'次はエビチリ定食でお待ちしております。'});
+  assert.equal(r.split('\n\n')[2],'次はエビチリ定食でお待ちしております。\nこの度はありがとうございました。');
+  assert.deepEqual(checkReply(r,{locationId:'2654171132731280268',star:5}),[]);
+  const bad=formatOwnerReply('お料理を気に入っていただけて嬉しい限りです。','中国家庭料理 春夏冬','おいしい',{locationId:'2654171132731280268',reviewId:'s2',star:5,closing:'ぜひ宴会コースもご利用ください！'});
+  assert.doesNotMatch(bad,/宴会/);
+});
+test('改訂⑤：要望の混ざる星4は不満の型にせず、良かった点のあとに要望を短く受け止める',()=>{
+  const r=formatOwnerReply('一生懸命さが伝わったことが担当の何よりの励みです。立地と料金についてのお声も店内で共有いたします。','温熱サロン・カッサ・リンパマッサージ 馨屋','技術は良いが立地と料金が残念',{locationId:'3901960261682938856',reviewId:'k1',star:4,complaint:false});
+  assert.equal(r.split('\n\n')[1],'一生懸命さが伝わったことが担当の何よりの励みです。\n立地と料金についてのお声も店内で共有いたします。');
+  assert.doesNotMatch(r,/申し訳/);
+  assert.deepEqual(checkReply(r,{locationId:'3901960261682938856',star:4}),[]);
 });

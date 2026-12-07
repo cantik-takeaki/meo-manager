@@ -650,8 +650,8 @@ CRITICAL rules:
     const { verb } = bizPhrasing(knowledge.category, storeName);
     const content = _star <= 3
       ? complaintTemplate(verb, 'Japanese')
-      : `この度は${verb}いただき、ありがとうございました。\n評価をお寄せいただき、嬉しく思います。\nまたのお越しをお待ちしております。`;
-    return res.json({ content: formatOwnerReply(content, storeName, reviewText), meta: { template: true, starOnly: true, needsHuman: true,
+      : `星${_star}つの評価を励みにしております。`; // 2026-12-07 本文の無い口コミは短い形（型で お礼／一言と締め1行／署名 に組む）
+    return res.json({ content: formatOwnerReply(content, storeName, reviewText, { star: _star, hasBody: false, complaint: _star <= 3 }), meta: { template: true, starOnly: true, needsHuman: true,
       gate: { ok: true, failed: [], len: content.replace(/\s/g, '').length }, via: 'template' } });
   }
 
@@ -1914,7 +1914,7 @@ ${existing ? `【既存の蓄積メモ（重複させず、補強・整理する
       : gate ? { gate: { ok: gate.ok, failed: gate.failed, len: gate.detail?.len }, template: !!gate.template,
                  needsHuman: !!(_cls && _cls.needsHuman), hits: _cls ? _cls.hits : [] } : undefined;
     if(type==='post'&&!meta.ok)return res.status(422).json({error:'生成案は確認待ちです。'+meta.failed.join('・'),content:'',meta});
-    res.json({ content: _isReply ? formatOwnerReply(content, storeName, reviewText) : content, kw, meta: { ...(meta || {}), via: llmLastVia() } });
+    res.json({ content: _isReply ? formatOwnerReply(content, storeName, reviewText, { star: _star, complaint: _star <= 3 && /申し訳/u.test(String(content||'')) }) : content, kw, meta: { ...(meta || {}), via: llmLastVia() } });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
