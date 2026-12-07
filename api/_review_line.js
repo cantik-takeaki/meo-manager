@@ -319,6 +319,14 @@ export async function sendReviewPreview(q, operation, actionable = false, inspec
 }
 
 // Manual replies from the management screen do not pass through the LINE approval webhook.
+// 社内のLINEグループへ文字だけを送る（メールの返事の処理結果など）。2026-12-07
+export async function notifyStaffText(text,key){
+  const target=await lineTarget();
+  if(target.error)return {ok:false,error:target.error};
+  const digest=crypto.createHash('sha256').update(String(key||text)).digest('hex');
+  const retryKey=[digest.slice(0,8),digest.slice(8,12),'4'+digest.slice(13,16),'a'+digest.slice(17,20),digest.slice(20,32)].join('-');
+  return push(target.token,target.to[0],[{type:'text',text:String(text).slice(0,4900)}],retryKey);
+}
 export async function notifyManualReply(store,reviewName,googleTime) {
   const target=await lineTarget();
   if(target.error)return {ok:false,error:target.error};

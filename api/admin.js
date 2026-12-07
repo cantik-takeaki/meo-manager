@@ -432,7 +432,7 @@ export default async function handler(req, res) {
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
-  if (action === 'review-approve' || action === 'review-edit' || action === 'post-approve' || action === 'post-edit') {
+  if (action === 'review-approve' || action === 'review-edit' || action === 'post-approve' || action === 'post-edit' || action === 'review-mail-approve') {
     const sec = await kvGet('review_approve_secret');
     _approveAuthOk = !!sec && (req.headers.authorization || '') === `Bearer ${sec}`;
     if (!_approveAuthOk) return res.status(401).json({ text: '認証に失敗しました。' });
@@ -506,6 +506,18 @@ export default async function handler(req, res) {
     const {signEmailAccess}=await import('../lib/review-confirmation-mail.js');
     const previewUrl=route.channel==='email'?'https://meo.cantik.co.jp/api/admin?action=review-confirmation-email&access='+encodeURIComponent(signEmailAccess(p,route,await kvGet('review_approve_secret'))):null;
     return res.json({id,revision:confirmationRevision(p),card:await formatBubble(p),previewUrl,published:false});
+  }
+  // 店からのメールの返事で承認（Xserverの line-support/review-mail-reply.php から呼ばれる）。2026-12-07
+  if(action==='review-mail-approve'){
+    if(req.method!=='POST')return res.status(405).end();
+    const config=await kvGet('review_confirmation_routes');
+    if(!config?.enabled)return res.status(400).json({status:'disabled',text:'店舗別の確認が無効です。'});
+    const {mailReplyAction}=await import('../lib/review-mail-reply.js');
+    const {publishConfirmedReview}=await import('../lib/review-confirmation-publish.js');
+    const {notifyStaffText}=await import('./_review_line.js');
+    const paused=await kvGet('meo_paused_stores')||[];
+    const b=req.body||{};
+    return res.json(await mailReplyAction(b,{get:kvGet,getMany:kvGetMany,set:kvSet,cas:kvCompareSet,config,central:{},excluded:p=>unavailableCard(p,paused),bubble:formatBubble,publish:publishConfirmedReview,notify:t=>notifyStaffText(t,'mail-reply|'+String(b.messageId||''))}));
   }
   if(['review-edit','review-approve'].includes(action)){
     const config=await kvGet('review_confirmation_routes');
