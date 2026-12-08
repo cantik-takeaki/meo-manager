@@ -400,3 +400,21 @@ test('記事の題の評価の星（★☆）は通し、絵文字は止める',
   assert.throws(() => normalizeArticle({ title: '耳かき\u{1F442}', url: 'https://x/k/' }), /絵文字/);
   assert.throws(() => normalizeArticle({ title: '晴れ☀', url: 'https://x/k/' }), /絵文字/);
 });
+
+test('承認待ちの中身は replace を付けたときだけ入れ替えて送り直し、承認済みは入れ替えない', async () => {
+  const f = fixture();
+  const a = await queuePost(input, f.deps);
+  const fixed = { ...input, summary: input.summary + '直した文です。', replace: true };
+  const b = await queuePost(fixed, f.deps);
+  assert.equal(b.id, a.id);
+  assert.equal(b.sent, 1);
+  assert.equal(f.sent.length, 2);
+  const p = f.kv.get(POST_PREFIX + a.id);
+  assert.equal(p.summary, fixed.summary);
+  assert.equal(p.status, 'pending');
+  assert.equal(p.history.length, 1);
+  f.kv.set(POST_PREFIX + a.id, { ...p, status: 'published' });
+  const c = await queuePost({ ...fixed, summary: fixed.summary + 'もう一度。' }, f.deps);
+  assert.equal(c.duplicate, true);
+  assert.equal(f.sent.length, 2);
+});
