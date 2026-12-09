@@ -1705,7 +1705,9 @@ export default async function handler(req, res) {
   }
   // 2026-12-09 機械から店のGoogleの登録内容（メニュー・予約URL・説明・営業時間・サイトURL）を書き換える入口
   //   社長指示「サーバーで上げれるように全部できないの？サブスク関連のもの」。PCにGoogleの鍵を置かずに直せるようにする。
-  //   PATCH /api/admin?action=gbp-info-update  本文 { location:'locations/数字', serviceItems?, attributes?, description?, websiteUri?, regularHours?, dryRun? }
+  //   PATCH /api/admin?action=gbp-info-update  本文 { location:'locations/数字', serviceItems?, attributes?, description?, websiteUri?, regularHours?, closedDays?, specialOpen?, dryRun? }
+  //   closedDays＝['YYYY-MM-DD',…] を休みに、specialOpen＝[{date,open:'HH:MM',close:'HH:MM'}] をその日だけの営業時間にする。
+  //   ほかの日の特別営業時間は残す（2026-12-09 社長「年末年始の休みを書き込める入口…作って」）。
   //   書けるのは管理中の店（managed_locations）だけ。停止中の店・カテゴリ・店名・電話・住所は触らない。
   //   書く前に今の値を読み、変更前と変更後をKV gbp_info_change_log に残す（直近100件）。
   if (action === 'gbp-info-update' && req.method === 'PATCH') {
@@ -1723,7 +1725,7 @@ export default async function handler(req, res) {
     if (!token) return res.status(409).json({ error: 'Googleの接続がありません' });
     const B = 'https://mybusinessbusinessinformation.googleapis.com/v1/';
     const gget = async (u) => { const r = await fetch(u, { headers: { Authorization: 'Bearer ' + token } }); return r.json(); };
-    const before = await gget(B + loc + '?readMask=title,categories,serviceItems,profile,websiteUri,regularHours');
+    const before = await gget(B + loc + '?readMask=title,categories,serviceItems,profile,websiteUri,regularHours,specialHours');
     if (before.error) return res.status(502).json({ error: before.error.message || '今の登録を読めません' });
     const body = {}, mask = [];
     if (Array.isArray(b.serviceItems)) {
@@ -1752,6 +1754,23 @@ export default async function handler(req, res) {
       body.websiteUri = b.websiteUri; mask.push('websiteUri');
     }
     if (b.regularHours && Array.isArray(b.regularHours.periods)) { body.regularHours = { periods: b.regularHours.periods }; mask.push('regularHours'); }
+    if (Array.isArray(b.closedDays) || Array.isArray(b.specialOpen)) {
+      const D = /^(\d{4})-(\d{2})-(\d{2})$/, T = /^([01]\d|2[0-3]):([0-5]\d)$/;
+      const toDate = (x) => { const m = D.exec(String(x || '')); if (!m) return null; const [y, mo, d] = m.slice(1).map(Number); const dt = new Date(Date.UTC(y, mo - 1, d)); return dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? { year: y, month: mo, day: d } : null; };
+      const keyOf = (o) => `${o.year}-${String(o.month).padStart(2, '0')}-${String(o.day).padStart(2, '0')}`;
+      const toTime = (x) => { const m = T.exec(String(x || '')); return m ? { hours: Number(m[1]), minutes: Number(m[2]) } : null; };
+      const add = [];
+      for (const x of b.closedDays || []) { const d = toDate(x); if (!d) return res.status(400).json({ error: '休みの日は YYYY-MM-DD で指定してください: ' + x }); add.push({ startDate: d, endDate: d, closed: true }); }
+      for (const x of b.specialOpen || []) {
+        const d = toDate(x?.date), o = toTime(x?.open), c = toTime(x?.close);
+        if (!d || !o || !c) return res.status(400).json({ error: '営業時間は {date:YYYY-MM-DD, open:HH:MM, close:HH:MM} で指定してください' });
+        add.push({ startDate: d, endDate: d, openTime: o, closeTime: c });
+      }
+      if (!add.length || add.length > 60) return res.status(400).json({ error: '特別営業時間は1〜60件です' });
+      const days = new Set(add.map(p => keyOf(p.startDate)));
+      const keep = (before.specialHours?.specialHourPeriods || []).filter(p => !days.has(keyOf(p.startDate)));
+      body.specialHours = { specialHourPeriods: [...keep, ...add] }; mask.push('specialHours');
+    }
     const URL_ATTR = ['attributes/url_appointment', 'attributes/url_menu', 'attributes/url_order_ahead', 'attributes/url_reservations'];
     let attrs = null;
     if (b.attributes && typeof b.attributes === 'object') {
@@ -1767,7 +1786,7 @@ export default async function handler(req, res) {
     if (texts.some(x => EMOJI.test(x))) return res.status(400).json({ error: '絵文字は使えません' });
     if (!mask.length && !attrs) return res.status(400).json({ error: '書き換える項目がありません' });
     const beforeAttrs = attrs ? await gget(B + loc + '/attributes') : null;
-    if (b.dryRun) return res.json({ dryRun: true, title: before.title, updateMask: mask, body, attributes: attrs, before: { serviceItems: before.serviceItems || [], attributes: beforeAttrs?.attributes || [] } });
+    if (b.dryRun) return res.json({ dryRun: true, title: before.title, updateMask: mask, body, attributes: attrs, before: { serviceItems: before.serviceItems || [], attributes: beforeAttrs?.attributes || [], specialHours: before.specialHours || null } });
     const log = async (rec) => { const l = (await kvGet('gbp_info_change_log')) || []; await kvSet('gbp_info_change_log', [{ at: new Date().toISOString(), loc, title: before.title, ...rec }, ...l].slice(0, 100)); };
     await log({ kind: '変更前', before, beforeAttrs: beforeAttrs?.attributes || null });
     const out = { title: before.title };
