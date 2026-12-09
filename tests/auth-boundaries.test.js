@@ -48,7 +48,7 @@ test('posts.jsの機械認証はactionの無い投稿経路だけに効く',asyn
  }
 });
 
-test('既存のGoogle投稿の書き換えは機械で通り、ほかの店の投稿と削除は通らない',async()=>{
+test('既存のGoogle投稿の書き換えと削除は機械で通り、ほかの店の投稿は通らない',async()=>{
  const original=global.fetch,previous={...process.env};
  try{
   process.env.KV_REST_API_URL='https://kv.example.test';
@@ -82,9 +82,19 @@ test('既存のGoogle投稿の書き換えは機械で通り、ほかの店の�
   const http=res();
   await h({method:'PATCH',query:q,headers,body:{mediaUrl:'http://example.test/a.png'}},http);
   assert.equal(http.statusCode,400,'httpの写真は受けない');
+  assert.equal(calls.length,1,'弾いた要求はGoogleへ届かない');
+  const delOther=res();
+  await h({method:'DELETE',query:{...q,postName:'accounts/1/locations/9/localPosts/3'},headers,body:{}},delOther);
+  assert.equal(delOther.statusCode,400,'ほかの店の投稿は消さない');
+  assert.equal(calls.length,1,'弾いた削除はGoogleへ届かない');
   const del=res();
   await h({method:'DELETE',query:q,headers,body:{}},del);
-  assert.equal(del.statusCode,401,'削除は機械では通らない');
-  assert.equal(calls.length,1,'弾いた要求はGoogleへ届かない');
+  assert.equal(del.statusCode,200,'削除は機械で通る');
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].opt.method,'DELETE');
+  assert.ok(calls[1].u.endsWith('/v4/accounts/1/locations/2/localPosts/3'));
+  const anon=res();
+  await h({method:'DELETE',query:q,headers:{host:'localhost'},body:{}},anon);
+  assert.equal(anon.statusCode,401,'合言葉なしの削除は通らない');
  }finally{global.fetch=original;for(const k of Object.keys(process.env))if(!(k in previous))delete process.env[k];Object.assign(process.env,previous);}
 });

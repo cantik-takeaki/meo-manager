@@ -94,8 +94,10 @@ export default async function handler(req, res) {
   // 開けるのはactionの無い投稿の読み書きだけ。
   // drafts/media/instagram/gbp-photo などのサブアクションは従来どおり人のログインが必要。
   // 例外：既存のGoogle投稿の本文・写真の書き換え（action=gbp-localpost の PATCH）だけは機械から通す。
-  // 公開中の投稿の誤りを直すため（2026-12-09 社長承認「足して反映して差し替えて」）。削除は従来どおり人のログインが必要。
-  const machineAllowed = (!action && ['GET', 'POST'].includes(req.method)) || (action === 'gbp-localpost' && req.method === 'PATCH');
+  // 公開中の投稿の誤りを直すため（2026-12-09 社長承認「足して反映して差し替えて」）。
+  // 削除（DELETE）も機械から通す（2026-12-09 社長指示「サブスクのMEO投稿やSEO投稿も全てサーバーからできるようにして」）。
+  // 書き換えも削除も、locationNameの店の投稿だけに限る（ほかの店の投稿は400）。
+  const machineAllowed = (!action && ['GET', 'POST'].includes(req.method)) || (action === 'gbp-localpost' && ['PATCH', 'DELETE'].includes(req.method));
   if (!await requireStaff(req, res, { machine: machineAllowed })) return;
 
   // ── 予約下書き（KV保存。Google APIに予約機能が無いため自前管理） ──
@@ -713,8 +715,12 @@ export default async function handler(req, res) {
   // GBP投稿(localPost)の削除（社外・不可逆。バックアップ後に社長承認で実行）
   //   DELETE /api/posts?action=gbp-localpost&postName=accounts/../locations/../localPosts/..
   if (action === 'gbp-localpost' && req.method === 'DELETE') {
-    const postName = req.query.postName || (req.body || {}).postName;
+    const postName = String(req.query.postName || (req.body || {}).postName || '');
     if (!postName) return res.status(400).json({ error: 'postName必須' });
+    const delLoc = String(locationName || '').match(/locations\/[^/]+/)?.[0];
+    if (!delLoc || !/^accounts\/[^/]+\/locations\/[^/]+\/localPosts\/[^/]+$/.test(postName) || !postName.includes('/' + delLoc + '/localPosts/')) {
+      return res.status(400).json({ error: 'postNameはlocationNameの店の投稿を指定してください' });
+    }
     try {
       const r = await fetch(`https://mybusiness.googleapis.com/v4/${postName}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${access_token}` },
