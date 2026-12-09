@@ -17,7 +17,7 @@ function parseCookies(req) {
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
@@ -93,7 +93,9 @@ export default async function handler(req, res) {
   // 目印はBearerあり・なしで同じ401が出ること。643行のgetValidCookieTokenまで届いていない。
   // 開けるのはactionの無い投稿の読み書きだけ。
   // drafts/media/instagram/gbp-photo などのサブアクションは従来どおり人のログインが必要。
-  const machineAllowed = !action && ['GET', 'POST'].includes(req.method);
+  // 例外：既存のGoogle投稿の本文・写真の書き換え（action=gbp-localpost の PATCH）だけは機械から通す。
+  // 公開中の投稿の誤りを直すため（2026-12-09 社長承認「足して反映して差し替えて」）。削除は従来どおり人のログインが必要。
+  const machineAllowed = (!action && ['GET', 'POST'].includes(req.method)) || (action === 'gbp-localpost' && req.method === 'PATCH');
   if (!await requireStaff(req, res, { machine: machineAllowed })) return;
 
   // ── 予約下書き（KV保存。Google APIに予約機能が無いため自前管理） ──
@@ -720,6 +722,41 @@ export default async function handler(req, res) {
       if (r.status === 200 || r.status === 204) return res.json({ success: true, deleted: postName });
       const data = await r.json().catch(() => ({}));
       return res.status(r.status).json({ error: (data.error && data.error.message) || ('削除失敗 ' + r.status) });
+    } catch (e) {
+      return res.status(500).json({ error: e.message });
+    }
+  }
+
+  // GBP投稿(localPost)の書き換え（本文・写真。社外書き込み。送った項目だけ書き換える）
+  //   PATCH /api/posts?action=gbp-localpost&locationName=accounts/../locations/..&postName=accounts/../locations/../localPosts/..
+  //   本文 { summary?: string(1〜1500字), mediaUrl?: https の公開URL }
+  //   書き換えられるのは locationName の店の投稿だけ。
+  if (action === 'gbp-localpost' && req.method === 'PATCH') {
+    const b = req.body || {};
+    const postName = String(req.query.postName || b.postName || '');
+    const locId = String(locationName).match(/locations\/[^/]+/)?.[0];
+    if (!locId || !/^accounts\/[^/]+\/locations\/[^/]+\/localPosts\/[^/]+$/.test(postName) || !postName.includes('/' + locId + '/localPosts/')) {
+      return res.status(400).json({ error: 'postNameはlocationNameの店の投稿を指定してください' });
+    }
+    const body = {}, mask = [];
+    if (b.summary !== undefined) {
+      if (typeof b.summary !== 'string' || !b.summary.trim() || b.summary.length > 1500) return res.status(400).json({ error: '本文は1〜1500字で指定してください' });
+      body.summary = b.summary; mask.push('summary');
+    }
+    if (b.mediaUrl !== undefined) {
+      if (typeof b.mediaUrl !== 'string' || !/^https:\/\/\S+$/i.test(b.mediaUrl)) return res.status(400).json({ error: '写真はhttpsの公開URLで指定してください' });
+      body.media = [{ mediaFormat: 'PHOTO', sourceUrl: b.mediaUrl }]; mask.push('media');
+    }
+    if (!mask.length) return res.status(400).json({ error: '書き換える項目（summary・mediaUrl）がありません' });
+    try {
+      const r = await fetch(`https://mybusiness.googleapis.com/v4/${postName}?updateMask=${mask.join(',')}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error) return res.status(r.status >= 400 ? r.status : 502).json({ error: (data.error && data.error.message) || ('書き換え失敗 ' + r.status) });
+      return res.json({ success: true, updated: mask, post: data });
     } catch (e) {
       return res.status(500).json({ error: e.message });
     }

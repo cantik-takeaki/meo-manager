@@ -47,3 +47,44 @@ test('posts.jsの機械認証はactionの無い投稿経路だけに効く',asyn
    if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];
  }
 });
+
+test('既存のGoogle投稿の書き換えは機械で通り、ほかの店の投稿と削除は通らない',async()=>{
+ const original=global.fetch,previous={...process.env};
+ try{
+  process.env.KV_REST_API_URL='https://kv.example.test';
+  process.env.KV_REST_API_TOKEN=crypto.randomBytes(16).toString('hex');
+  process.env.CRON_SECRET=crypto.randomBytes(24).toString('hex');
+  delete process.env.ADMIN_USER;delete process.env.ADMIN_PASS;
+  const master={access_token:'live-access',expires_at:Date.now()+3600000,refresh_token:'stub-refresh',email:'owner@example.test'};
+  const calls=[];
+  global.fetch=async(url,opt={})=>{
+   const u=String(url);
+   if(u.startsWith('https://kv.example.test'))return{ok:true,json:async()=>({result:JSON.stringify(master)})};
+   if(u.startsWith('https://mybusiness.googleapis.com/')){calls.push({u,opt});return{ok:true,status:200,json:async()=>({name:'p',state:'LIVE'})};}
+   throw new Error('呼んではいけない先 '+u);
+  };
+  const h=(await import('../api/posts.js')).default;
+  const headers={authorization:'Bearer '+process.env.CRON_SECRET,host:'localhost'};
+  const q={action:'gbp-localpost',locationName:'accounts/1/locations/2',postName:'accounts/1/locations/2/localPosts/3'};
+  const ok=res();
+  await h({method:'PATCH',query:q,headers,body:{mediaUrl:'https://example.test/a.png'}},ok);
+  assert.equal(ok.statusCode,200,'書き換えは機械で通る');
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].opt.method,'PATCH');
+  assert.ok(calls[0].u.endsWith('/v4/accounts/1/locations/2/localPosts/3?updateMask=media'));
+  assert.deepEqual(JSON.parse(calls[0].opt.body),{media:[{mediaFormat:'PHOTO',sourceUrl:'https://example.test/a.png'}]});
+  const other=res();
+  await h({method:'PATCH',query:{...q,postName:'accounts/1/locations/9/localPosts/3'},headers,body:{summary:'x'}},other);
+  assert.equal(other.statusCode,400,'ほかの店の投稿は書き換えない');
+  const empty=res();
+  await h({method:'PATCH',query:q,headers,body:{}},empty);
+  assert.equal(empty.statusCode,400,'項目が無ければ書き換えない');
+  const http=res();
+  await h({method:'PATCH',query:q,headers,body:{mediaUrl:'http://example.test/a.png'}},http);
+  assert.equal(http.statusCode,400,'httpの写真は受けない');
+  const del=res();
+  await h({method:'DELETE',query:q,headers,body:{}},del);
+  assert.equal(del.statusCode,401,'削除は機械では通らない');
+  assert.equal(calls.length,1,'弾いた要求はGoogleへ届かない');
+ }finally{global.fetch=original;for(const k of Object.keys(process.env))if(!(k in previous))delete process.env[k];Object.assign(process.env,previous);}
+});
