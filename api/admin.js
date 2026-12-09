@@ -428,7 +428,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -1702,6 +1702,89 @@ export default async function handler(req, res) {
     const body = await r.text();
     res.status(r.status).setHeader('Content-Type', 'application/json; charset=utf-8');
     return res.send(body);
+  }
+  // 2026-12-09 機械から店のGoogleの登録内容（メニュー・予約URL・説明・営業時間・サイトURL）を書き換える入口
+  //   社長指示「サーバーで上げれるように全部できないの？サブスク関連のもの」。PCにGoogleの鍵を置かずに直せるようにする。
+  //   PATCH /api/admin?action=gbp-info-update  本文 { location:'locations/数字', serviceItems?, attributes?, description?, websiteUri?, regularHours?, dryRun? }
+  //   書けるのは管理中の店（managed_locations）だけ。停止中の店・カテゴリ・店名・電話・住所は触らない。
+  //   書く前に今の値を読み、変更前と変更後をKV gbp_info_change_log に残す（直近100件）。
+  if (action === 'gbp-info-update' && req.method === 'PATCH') {
+    const b = req.body || {};
+    const lid = _lidOf(b.location);
+    if (!lid) return res.status(400).json({ error: 'location を locations/数字 で指定してください' });
+    const managed = (await kvGet('managed_locations')) || [];
+    const store = managed.find(m => _lidOf(m.locationName || m.locId) === lid);
+    if (!store) return res.status(404).json({ error: '管理中の店ではありません' });
+    if (unavailableCard(store, (await kvGet('meo_paused_stores')) || [])) return res.status(403).json({ error: '停止中の店です' });
+    const loc = 'locations/' + lid;
+    const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
+    const texts = [];
+    const token = (store.storeId && await getAccessToken(store.storeId)) || await getMasterToken();
+    if (!token) return res.status(409).json({ error: 'Googleの接続がありません' });
+    const B = 'https://mybusinessbusinessinformation.googleapis.com/v1/';
+    const gget = async (u) => { const r = await fetch(u, { headers: { Authorization: 'Bearer ' + token } }); return r.json(); };
+    const before = await gget(B + loc + '?readMask=title,categories,serviceItems,profile,websiteUri,regularHours');
+    if (before.error) return res.status(502).json({ error: before.error.message || '今の登録を読めません' });
+    const body = {}, mask = [];
+    if (Array.isArray(b.serviceItems)) {
+      if (b.serviceItems.length > 100) return res.status(400).json({ error: 'メニューは100件までです' });
+      const cat = before.categories?.primaryCategory?.name;
+      const items = [];
+      for (const s of b.serviceItems) {
+        const name = String(s?.name || '').trim(), desc = String(s?.description || '').trim();
+        if (!name || name.length > 140 || desc.length > 300) return res.status(400).json({ error: 'メニュー名は1〜140字・説明は300字までです: ' + name.slice(0, 30) });
+        texts.push(name, desc);
+        const it = { freeFormServiceItem: { category: cat, label: { displayName: name, languageCode: 'ja', ...(desc ? { description: desc } : {}) } } };
+        if (s.price !== undefined && s.price !== null && s.price !== '') {
+          if (!/^\d{1,7}$/.test(String(s.price))) return res.status(400).json({ error: '料金は円の整数で指定してください: ' + name.slice(0, 30) });
+          it.price = { currencyCode: 'JPY', units: String(s.price) };
+        }
+        items.push(it);
+      }
+      body.serviceItems = items; mask.push('serviceItems');
+    }
+    if (typeof b.description === 'string') {
+      if (!b.description.trim() || b.description.length > 750) return res.status(400).json({ error: '説明は1〜750字です' });
+      texts.push(b.description); body.profile = { description: b.description }; mask.push('profile.description');
+    }
+    if (typeof b.websiteUri === 'string') {
+      if (!/^https?:\/\/\S+$/.test(b.websiteUri)) return res.status(400).json({ error: 'サイトURLが不正です' });
+      body.websiteUri = b.websiteUri; mask.push('websiteUri');
+    }
+    if (b.regularHours && Array.isArray(b.regularHours.periods)) { body.regularHours = { periods: b.regularHours.periods }; mask.push('regularHours'); }
+    const URL_ATTR = ['attributes/url_appointment', 'attributes/url_menu', 'attributes/url_order_ahead', 'attributes/url_reservations'];
+    let attrs = null;
+    if (b.attributes && typeof b.attributes === 'object') {
+      attrs = [];
+      for (const [k, v] of Object.entries(b.attributes)) {
+        const name = k.startsWith('attributes/') ? k : 'attributes/' + k;
+        if (!URL_ATTR.includes(name)) return res.status(400).json({ error: '書けるのは予約・メニューのURLだけです: ' + name });
+        if (!/^https:\/\/\S+$/.test(String(v))) return res.status(400).json({ error: 'URLはhttpsで指定してください: ' + name });
+        attrs.push({ name, valueType: 'URL', uriValues: [{ uri: String(v) }] });
+      }
+      if (!attrs.length) attrs = null;
+    }
+    if (texts.some(x => EMOJI.test(x))) return res.status(400).json({ error: '絵文字は使えません' });
+    if (!mask.length && !attrs) return res.status(400).json({ error: '書き換える項目がありません' });
+    const beforeAttrs = attrs ? await gget(B + loc + '/attributes') : null;
+    if (b.dryRun) return res.json({ dryRun: true, title: before.title, updateMask: mask, body, attributes: attrs, before: { serviceItems: before.serviceItems || [], attributes: beforeAttrs?.attributes || [] } });
+    const log = async (rec) => { const l = (await kvGet('gbp_info_change_log')) || []; await kvSet('gbp_info_change_log', [{ at: new Date().toISOString(), loc, title: before.title, ...rec }, ...l].slice(0, 100)); };
+    await log({ kind: '変更前', before, beforeAttrs: beforeAttrs?.attributes || null });
+    const out = { title: before.title };
+    if (mask.length) {
+      const r = await fetch(B + loc + '?updateMask=' + encodeURIComponent(mask.join(',')), { method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json();
+      if (d.error) { await log({ kind: '失敗', error: d.error.message }); return res.status(502).json({ error: d.error.message || '更新に失敗しました', details: d.error.details }); }
+      out.updated = mask; out.serviceItems = (d.serviceItems || []).length;
+    }
+    if (attrs) {
+      const r = await fetch(B + loc + '/attributes?attributeMask=' + encodeURIComponent(attrs.map(a => a.name).join(',')), { method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: loc + '/attributes', attributes: attrs }) });
+      const d = await r.json();
+      if (d.error) { await log({ kind: '失敗', error: d.error.message, part: 'attributes' }); return res.status(502).json({ error: d.error.message || 'URLの更新に失敗しました', ...out }); }
+      out.attributes = attrs.map(a => a.name);
+    }
+    await log({ kind: '変更後', ...out });
+    return res.json({ success: true, ...out });
   }
   if (action === 'post-inventory' && req.method === 'GET') {
     const location=(await kvGet('managed_locations')||[]).find(m=>_lidOf(m.locationName)===req.query.store);
