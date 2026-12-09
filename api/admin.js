@@ -428,7 +428,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -1688,6 +1688,20 @@ export default async function handler(req, res) {
   if (action === 'stage-review-history' && req.method === 'POST') {
     const {saveReviewHistory}=await import('../lib/review-history.js');
     return saveReviewHistory(req,res);
+  }
+  // 2026-12-08 機械から Google の読み取りだけを通す入口（社長指示「全部サーバーに移して」）。
+  //   PCやsv601にGoogleの鍵を置かずに、実績・登録内容・投稿一覧を読めるようにする。GETだけ・決まった4つの住所だけ。
+  if (action === 'gbp-read' && req.method === 'GET') {
+    const url = String(req.query.url || '');
+    const ok = /^https:\/\/(businessprofileperformance|mybusinessbusinessinformation|mybusinessaccountmanagement|mybusiness)\.googleapis\.com\/(v1|v4)\//.test(url);
+    if (!ok) return res.status(400).json({ error: '読める住所ではありません' });
+    const sid = String(req.query.storeId || '');
+    const token = (sid && await getAccessToken(sid)) || await getMasterToken();
+    if (!token) return res.status(409).json({ error: 'Googleの接続がありません' });
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+    const body = await r.text();
+    res.status(r.status).setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.send(body);
   }
   if (action === 'post-inventory' && req.method === 'GET') {
     const location=(await kvGet('managed_locations')||[]).find(m=>_lidOf(m.locationName)===req.query.store);
