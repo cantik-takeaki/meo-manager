@@ -1731,7 +1731,7 @@ export default async function handler(req, res) {
       const cat = before.categories?.primaryCategory?.name;
       const items = [];
       for (const s of b.serviceItems) {
-        const name = String(s?.name || '').trim(), desc = String(s?.description || '').trim();
+        const name = String(s?.name || '').replace(/\s+/g, ' ').trim(), desc = String(s?.description || '').replace(/\s*\n\s*/g, '').replace(/\s+/g, ' ').trim();  // Googleは改行と連続空白を断る
         if (!name || name.length > 140 || desc.length > 300) return res.status(400).json({ error: 'メニュー名は1〜140字・説明は300字までです: ' + name.slice(0, 30) });
         texts.push(name, desc);
         const it = { freeFormServiceItem: { category: cat, label: { displayName: name, languageCode: 'ja', ...(desc ? { description: desc } : {}) } } };
@@ -1760,7 +1760,7 @@ export default async function handler(req, res) {
         const name = k.startsWith('attributes/') ? k : 'attributes/' + k;
         if (!URL_ATTR.includes(name)) return res.status(400).json({ error: '書けるのは予約・メニューのURLだけです: ' + name });
         if (!/^https:\/\/\S+$/.test(String(v))) return res.status(400).json({ error: 'URLはhttpsで指定してください: ' + name });
-        attrs.push({ name, valueType: 'URL', uriValues: [{ uri: String(v) }] });
+        attrs.push({ name, uriValues: [{ uri: String(v) }] });
       }
       if (!attrs.length) attrs = null;
     }
@@ -1780,7 +1780,7 @@ export default async function handler(req, res) {
     if (attrs) {
       const r = await fetch(B + loc + '/attributes?attributeMask=' + encodeURIComponent(attrs.map(a => a.name).join(',')), { method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: loc + '/attributes', attributes: attrs }) });
       const d = await r.json();
-      if (d.error) { await log({ kind: '失敗', error: d.error.message, part: 'attributes' }); return res.status(502).json({ error: d.error.message || 'URLの更新に失敗しました', ...out }); }
+      if (d.error) { await log({ kind: '失敗', error: d.error.message, part: 'attributes' }); return res.status(502).json({ error: d.error.message || 'URLの更新に失敗しました', details: d.error.details, ...out }); }
       out.attributes = attrs.map(a => a.name);
     }
     await log({ kind: '変更後', ...out });
