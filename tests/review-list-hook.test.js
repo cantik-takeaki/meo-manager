@@ -7,7 +7,7 @@ import {formatOwnerReply} from '../lib/review-format.js';
 
 test('接客への感想の直前の読点と重複するお礼を整える',()=>{
   const text=formatOwnerReply('温かいご評価をありがとうございます。スタッフのサービス精神を評価していただき、嬉しく思います。','KISS BERRY','接客が良かった');
-  assert.match(text,/^この度はご来店いただきありがとうございます。\n\nスタッフのサービス精神を評価していただき嬉しく思います。\n\n(?:またの[^\n]+)\nこの度はありがとうございました。\n\n-KISS BERRY-$/);
+  assert.match(text,/^この度はご来店いただきありがとうございます。\n\nスタッフのサービス精神を評価していただき嬉しく思います。\n\n(?:またの[^\n]+)\n\n-KISS BERRY-$/);
 });
 
 for(const count of [0,2,480])test('署名付き一覧と通常メッセージの混在 '+count,async t=>{
