@@ -428,7 +428,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -1819,6 +1819,11 @@ export default async function handler(req, res) {
   if (action === 'review-inventory' && req.method === 'GET') {
     const {reviewInventory}=await import('../lib/review-run.js');
     return reviewInventory(req,res);
+  }
+  // 2026-12-10 Googleに出ている返信を直す（今の返信が before と同じときだけ）。社長指示「現状の口コミでも変な文章などあったら直せ」
+  if (action === 'review-reply-fix' && req.method === 'PATCH') {
+    const {fixReply}=await import('../lib/review-run.js');
+    return fixReply(req,res);
   }
   if (action === 'review-preview' && req.method === 'POST') {
     const {previewReview}=await import('../lib/review-run.js');
