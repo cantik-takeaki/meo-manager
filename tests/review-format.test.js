@@ -110,3 +110,8 @@ test('2026-12-10：口コミに無い時間と数字を一言に書かない',()
   assert.ok(checkReply(n,{locationId:'1467186075510941687',star:5,review:'足が軽くなった'}).includes('口コミに無い数字を書いている'));
   assert.deepEqual(checkReply(n,{locationId:'1467186075510941687',star:5,review:'30分で本当に足が軽くなった'}),[]);
 });
+test('2026-12-10：社長が承認した明洞整体院の書き方はAIの案の検査に通る',async()=>{
+  const {validateReply}=await import('../lib/review-routing.js');
+  assert.ok(validateReply({comment:'蒸しタオルが初めてだけど気持ちいい！ サウナ苦手だけど蒸しタオルは平気',starRating:'FIVE'},'サウナが苦手でも蒸しタオルは平気だったと伺い何よりです。',[],2));
+  assert.ok(validateReply({comment:'マッサージがとても上手でスッキリしました！お姉さんたちもすごく優しくて居心地が良かったです。',starRating:'FIVE'},'すっきりしていただけて嬉しい限りです。スタッフの優しさと居心地の良さまで感じていただけて何よりです。',[],2));
+});
