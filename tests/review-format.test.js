@@ -48,7 +48,7 @@ test('AIが使えないときも口コミの中身から型の一言を作り、
   const {fallbackLine}=await import('../lib/review-template.js');
   assert.equal(fallbackLine('店内もおしゃれで料理も美味しかった',{storeName:'新大久保 フラワーカフェ KISS BERRY （キスベリー）',reviewId:'k'}).startsWith('お料理もお店の雰囲気も気に入っていただけて'),true);
   assert.doesNotMatch(fallbackLine('醤油ラーメンは優しい味。',{storeName:'中国家庭料理 春夏冬',reviewId:'s'}),/スタッフ/);
-  assert.match(fallbackLine('施術が丁寧でした。',{storeName:'イヤーエステ 耳舎',reviewId:'m'}),/^施術の時間を/);
+  assert.match(fallbackLine('施術が丁寧でした。',{storeName:'イヤーエステ 耳舎',reviewId:'m'}),/^施術を気に入っていただけて/);
   assert.match(fallbackLine('',{storeName:'ほしの接骨院・整体院',reviewId:'h'}),/^当院を選んでいただき/);
 });
 
@@ -102,4 +102,11 @@ test('2026-12-10：お礼の二重・挨拶の流し込み・店が安心した�
   assert.ok(checkReply(bad2,{locationId:'',storeName:'イヤーエステ 耳舎',star:5}).includes('店が安心した書き方'));
   const bad3='この度はご来店いただきありがとうございます。\n\n。\nいただいたご意見を店内で共有し見直してまいります。\n\nまたのお越しをお待ちしております。\n\n-イヤーエステ耳舎-';
   assert.ok(checkReply(bad3,{storeName:'イヤーエステ 耳舎',star:2}).includes('中身の無い行がある'));
+});
+test('2026-12-10：口コミに無い時間と数字を一言に書かない',()=>{
+  const t='この度はご来店いただきありがとうございます。\n\n施術の時間をゆっくり過ごしていただけて励みになります。\n\nまたお疲れの時にお越しください。\n\n-明洞整体院-';
+  assert.ok(checkReply(t,{locationId:'1467186075510941687',star:5,review:'気持ちよかったです'}).includes('口コミに無い時間を書いている'));
+  const n='この度はご来店いただきありがとうございます。\n\n30分で足が軽くなったと伺い嬉しい限りです。\n\nまたお疲れの時にお越しください。\n\n-明洞整体院-';
+  assert.ok(checkReply(n,{locationId:'1467186075510941687',star:5,review:'足が軽くなった'}).includes('口コミに無い数字を書いている'));
+  assert.deepEqual(checkReply(n,{locationId:'1467186075510941687',star:5,review:'30分で本当に足が軽くなった'}),[]);
 });
