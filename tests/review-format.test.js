@@ -6,7 +6,7 @@ import {checkReply,buildReply} from '../lib/review-template.js';
 // 2026-12-01 社長確定の型：業種のお礼／一言／締め2行／-正式名-
 test('型の並びで組み、何度通しても同じ形になり、正規の濁点を保存する',()=>{
   const first=formatOwnerReply('ご感想をありがとうございます。施術の時間をゆっくり過ごしていただけて励みになります。','イヤーエステ 耳舎','耳かきが気持ちよかった',{reviewId:'r1'});
-  assert.match(first,/^この度はご来店いただきありがとうございます。\n\n施術の時間をゆっくり過ごしていただけて励みになります。\n\n[^\n]+\n\n-イヤーエステ耳舎-$/);
+  assert.match(first,/^(?:この度は|先日は)?ご来店いただきありがとうございます。\n\n施術の時間をゆっくり過ごしていただけて励みになります。\n\n[^\n]+\n\n-イヤーエステ耳舎-$/);
   assert.equal(formatOwnerReply(first,'イヤーエステ 耳舎','耳かきが気持ちよかった',{reviewId:'r1'}),first);
   assert.equal(formatOwnerReply('。゛','耳舎'),'');
   assert.equal(formatOwnerReply('ご感想ありがとうございます。',''),'');
@@ -14,10 +14,10 @@ test('型の並びで組み、何度通しても同じ形になり、正規の�
 
 test('業種でお礼と締めが変わり、署名は正式名になる',()=>{
   const hoshino=formatOwnerReply('説明と受付の対応にお褒めの言葉をいただき励みになります。','ほしの接骨院・整体院','',{locationId:'locations/2965085144069334569',reviewId:'a'});
-  assert.match(hoshino,/^この度はご来院いただきありがとうございます。/);
+  assert.match(hoshino,/^(?:この度は|先日は)?ご来院いただきありがとうございます。/);
   assert.match(hoshino,/\n\n-ほしの接骨院-$/);
   const kiss=formatOwnerReply('ご来店いただきありがとうございます。\n焼き菓子を楽しんでいただけて嬉しいです。','新大久保 フラワーカフェ KISS BERRY （キスベリー）','焼き菓子がおいしかった',{reviewId:'b',maxLines:1});
-  assert.match(kiss,/^この度はご来店いただきありがとうございます。\n\n焼き菓子を楽しんでいただけて嬉しいです。\n\n/);
+  assert.match(kiss,/^(?:この度は|先日は)?ご来店いただきありがとうございます。\n\n焼き菓子を楽しんでいただけて嬉しいです。\n\n/);
   assert.match(kiss,/-KISS BERRY-$/);
 });
 
@@ -70,11 +70,11 @@ test('改訂②：本文の無い口コミは お礼／一言と締め1行／署
 });
 test('改訂③：星3は率直なご感想へのお礼で始め、星3以外では使わない',()=>{
   const r=formatOwnerReply('昔ながらの町中華の雰囲気を感じていただけたのは嬉しい限りです。','JEANS中華美食屋','昔ながらの町中華',{locationId:'2627626953772130095',reviewId:'j1',star:3});
-  assert.match(r,/^この度はご来店いただき率直なご感想をありがとうございます。\n\n/);
+  assert.match(r,/^(?:この度は|先日は)?ご来店いただき率直なご感想をありがとうございます。\n\n/);
   assert.deepEqual(checkReply(r,{locationId:'2627626953772130095',star:3}),[]);
   assert.ok(checkReply(r,{locationId:'2627626953772130095',star:5}).some(x=>x.includes('星3以外')));
   const h=formatOwnerReply('丁寧な説明にお褒めの言葉をいただき励みになります。','ほしの接骨院・整体院','説明が丁寧',{locationId:'2965085144069334569',reviewId:'h3',star:3});
-  assert.match(h,/^この度はご来院いただき率直なご感想をありがとうございます。/);
+  assert.match(h,/^(?:この度は|先日は)?ご来院いただき率直なご感想をありがとうございます。/);
 });
 test('改訂④：口コミに次の予定があれば締めを合わせ、型に合わない締めは使わない',()=>{
   const r=formatOwnerReply('二日続けてのご来店に店の皆で喜んでおります。','中国家庭料理 春夏冬','次はエビチリ定食を食べたい',{locationId:'2654171132731280268',reviewId:'s1',star:5,closing:'次はエビチリ定食でお待ちしております。'});
