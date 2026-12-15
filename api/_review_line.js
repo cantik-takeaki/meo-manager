@@ -148,7 +148,12 @@ export async function pushReviewAlerts(queue, opts = {}) {
       crypto.createHash('sha256').update(q.sid + ':' + q.reviewId).digest('hex').slice(0,10);
     const previous = await kvGet(PENDING_PREFIX + id);
     if (previous) {
-      if (previous.status === 'pending') items.push(previous);
+      // 2026-12-15 作り直した返信案は、古い承認待ちを新しい案に置き換えて店へ送る（3日の起点も今から）。
+      if (previous.status === 'pending' && q.reply && q.reviewUpdateTime && previous.reply !== q.reply) {
+        const rec = { ...previous, ...q, id, status: 'pending', createdAt: new Date().toISOString() };
+        await kvSet(PENDING_PREFIX + id, rec);
+        items.push(rec);
+      } else if (previous.status === 'pending') items.push(previous);
       continue;
     }
     const rec = { ...q, id, status: 'pending', createdAt: new Date().toISOString() };

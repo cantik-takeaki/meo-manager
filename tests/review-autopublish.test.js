@@ -49,3 +49,8 @@ test('送信の失敗は記録して再送しない', async () => {
   assert.equal(r.failed.length, 1);
   assert.equal(s.kv.get('rv_pending_a1').status, 'needs_check');
 });
+
+test('確認不要の店は通知の記録が無くても3日で公開してよい', () => {
+  const p = { ...base, locationName: 'accounts/1/locations/2685172327706939152' };
+  assert.equal(autoPublishable(p, { ...ok, alerted: new Set() }), '');
+});

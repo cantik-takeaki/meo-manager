@@ -125,7 +125,7 @@
     },
     {
       "path": "/api/admin?action=cron-post-autopublish",
-      "schedule": "30 1 * * *"
+      "schedule": "0 1 * * *"
     }
   ]
 }
