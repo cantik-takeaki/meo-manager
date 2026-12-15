@@ -442,3 +442,17 @@ test('確認不要の店は通知が無くても水曜に出す。ほかの店�
   assert.equal(_pap(p, Date.parse('2026-12-23T01:00:00Z')), '');
   assert.equal(_pap({ ...p, storeId: '1' }, Date.parse('2026-12-23T01:00:00Z')), '店への通知が届いた記録が無い');
 });
+
+test('確認不要の店は通知先なしで登録でき、水曜10時に公開される。ほかの通知先なしの店は登録しない', async () => {
+  const f = fixture({ now: Date.parse('2026-12-21T04:00:00Z') });
+  f.deps.managed = [...managed, { locationName: 'accounts/9/locations/3223298429696960149', title: '確認不要の店' }];
+  const q = await queuePost({ ...input, locationName: 'accounts/9/locations/3223298429696960149', week: 'wk20261221' }, f.deps);
+  assert.equal(q.skipped, undefined);
+  assert.equal(f.sent.length, 0);
+  const n = await queuePost({ ...input, locationName: 'accounts/9/locations/555', week: 'wk20261221' }, f.deps);
+  assert.match(n.skipped, /通知先/);
+  const before = await autoPublishPosts({ ...f.deps, now: () => Date.parse('2026-12-23T00:30:00Z') });
+  assert.equal(f.published.length, 0);
+  await autoPublishPosts({ ...f.deps, now: () => Date.parse('2026-12-23T01:00:00Z') });
+  assert.equal(f.published.length, 1);
+});
