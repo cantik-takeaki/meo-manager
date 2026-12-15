@@ -419,31 +419,30 @@ test('承認待ちの中身は replace を付けたときだけ入れ替えて�
   assert.equal(f.sent.length, 2);
 });
 
-// 2026-12-15 水曜の公開と確認不要の店
-import { postAutoPublishable as _pap, wednesdayOf as _wed } from '../lib/post-confirmation.js';
-const _H = 3600000;
-test('週の水曜10時（日本時間）を求める', () => {
-  assert.equal(new Date(_wed('wk20261215')).toISOString(), '2026-12-16T01:00:00.000Z');
-  assert.equal(new Date(_wed('wk20261216')).toISOString(), '2026-12-16T01:00:00.000Z');
-  assert.ok(Number.isNaN(_wed('wkunknown')));
+// 2026-12-15 火曜の公開と確認不要の店（社長「投稿は全て火曜に統一して」）
+import { postAutoPublishable as _pap, publishDayOf as _day } from '../lib/post-confirmation.js';
+test('週の火曜10時（日本時間）を求める', () => {
+  assert.equal(new Date(_day('wk20261221')).toISOString(), '2026-12-22T01:00:00.000Z');
+  assert.equal(new Date(_day('wk20261222')).toISOString(), '2026-12-22T01:00:00.000Z');
+  assert.ok(Number.isNaN(_day('wkunknown')));
 });
-test('月曜に届いたカードは水曜10時に公開できる', () => {
+test('月曜に届いたカードは火曜10時に公開できる', () => {
   const p = { status: 'pending', week: 'wk20261221', storeId: '1', notifiedAt: '2026-12-21T04:00:00Z', createdAt: '2026-12-21T04:00:00Z' };
-  assert.equal(_pap(p, Date.parse('2026-12-23T00:59:00Z')), '3日たっていない');
+  assert.equal(_pap(p, Date.parse('2026-12-22T00:59:00Z')), '3日たっていない');
+  assert.equal(_pap(p, Date.parse('2026-12-22T01:00:00Z')), '');
+});
+test('火曜の朝に届いたカードは18時間たつまで出さない', () => {
+  const p = { status: 'pending', week: 'wk20261221', storeId: '1', notifiedAt: '2026-12-22T00:00:00Z' };
+  assert.equal(_pap(p, Date.parse('2026-12-22T01:00:00Z')), '3日たっていない');
   assert.equal(_pap(p, Date.parse('2026-12-23T01:00:00Z')), '');
 });
-test('水曜の朝に届いたカードは18時間たつまで出さない', () => {
-  const p = { status: 'pending', week: 'wk20261215', storeId: '1', notifiedAt: '2026-12-16T00:00:00Z' };
-  assert.equal(_pap(p, Date.parse('2026-12-16T01:00:00Z')), '3日たっていない');
-  assert.equal(_pap(p, Date.parse('2026-12-17T01:00:00Z')), '');
-});
-test('確認不要の店は通知が無くても水曜に出す。ほかの店は出さない', () => {
+test('確認不要の店は通知が無くても火曜に出す。ほかの店は出さない', () => {
   const p = { status: 'pending', week: 'wk20261221', storeId: '3223298429696960149', notifiedAt: null, createdAt: '2026-12-21T04:00:00Z' };
-  assert.equal(_pap(p, Date.parse('2026-12-23T01:00:00Z')), '');
-  assert.equal(_pap({ ...p, storeId: '1' }, Date.parse('2026-12-23T01:00:00Z')), '店への通知が届いた記録が無い');
+  assert.equal(_pap(p, Date.parse('2026-12-22T01:00:00Z')), '');
+  assert.equal(_pap({ ...p, storeId: '1' }, Date.parse('2026-12-22T01:00:00Z')), '店への通知が届いた記録が無い');
 });
 
-test('確認不要の店は通知先なしで登録でき、水曜10時に公開される。ほかの通知先なしの店は登録しない', async () => {
+test('確認不要の店は通知先なしで登録でき、火曜10時に公開される。ほかの通知先なしの店は登録しない', async () => {
   const f = fixture({ now: Date.parse('2026-12-21T04:00:00Z') });
   f.deps.managed = [...managed, { locationName: 'accounts/9/locations/3223298429696960149', title: '確認不要の店' }];
   const q = await queuePost({ ...input, locationName: 'accounts/9/locations/3223298429696960149', week: 'wk20261221' }, f.deps);
@@ -451,8 +450,8 @@ test('確認不要の店は通知先なしで登録でき、水曜10時に公開
   assert.equal(f.sent.length, 0);
   const n = await queuePost({ ...input, locationName: 'accounts/9/locations/555', week: 'wk20261221' }, f.deps);
   assert.match(n.skipped, /通知先/);
-  const before = await autoPublishPosts({ ...f.deps, now: () => Date.parse('2026-12-23T00:30:00Z') });
+  await autoPublishPosts({ ...f.deps, now: () => Date.parse('2026-12-22T00:30:00Z') });
   assert.equal(f.published.length, 0);
-  await autoPublishPosts({ ...f.deps, now: () => Date.parse('2026-12-23T01:00:00Z') });
+  await autoPublishPosts({ ...f.deps, now: () => Date.parse('2026-12-22T01:00:00Z') });
   assert.equal(f.published.length, 1);
 });
