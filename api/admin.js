@@ -479,6 +479,12 @@ export default async function handler(req, res) {
     if(!await kvCompareSet(key,current,next))return res.status(409).json({error:'別の変更が先に反映されました。読み直してください。'});
     return res.json({saved:true,store:store.title,group:group.groupName,stores:next.routes.length,sent:false});
   }
+  // 2026-12-15 店ごとの確認通知が届く状態かを、送らずに確かめる（読むだけ）
+  if(action==='review-confirmation-reach'&&req.method==='GET'){
+    const {confirmReach}=await import('../lib/confirm-reach.js');
+    res.setHeader('Cache-Control','private, no-store');
+    return res.json(await confirmReach({kvGet}));
+  }
   if(action==='review-confirmation-config'){
     const key='review_confirmation_routes';
     if(req.method==='GET')return res.json({config:await kvGet(key),mail:await kvGet('review_confirmation_mail_transport')});
