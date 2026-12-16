@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { queuePost, postAction, autoPublishPosts, postInventory, postRevision, postId, POST_PREFIX, POST_ENABLED_KEY, POST_NOTICE } from '../lib/post-confirmation.js';
-import { postBubble, signPostAccess, verifyPostAccess, postConfirmationPage, postEmail, postPageUrl } from '../lib/post-confirmation-view.js';
+import { postBubble, postContents, signPostAccess, verifyPostAccess, postConfirmationPage, postEmail, postPageUrl } from '../lib/post-confirmation-view.js';
 import { buildLocalPostBody, publishLocalPost } from '../lib/gbp-local-post.js';
 import { signEmailAccess } from '../lib/review-confirmation-mail.js';
 
@@ -27,7 +27,7 @@ function fixture({ enabled = true, now = T0 } = {}) {
     cas: async (k, old, next) => { if (JSON.stringify(kv.get(k) ?? null) !== JSON.stringify(old)) return false; kv.set(k, structuredClone(next)); return true; },
     scanKeys: async m => [...kv.keys()].filter(k => k.startsWith(m.replace('*', ''))),
     managed, paused: [{ lid: '444' }], routes, central: { group: staffGroup },
-    line: async x => { sent.push(['line', x.to, x.record.id, postBubble(x.record)]); return { accepted: true }; },
+    line: async x => { sent.push(['line', x.to, x.record.id, postContents(x.record)]); return { accepted: true }; },
     email: async x => { sent.push(['email', x.to, x.record.id]); return { accepted: true }; },
     publish: async p => { published.push(p.id); return { status: 'published', postName: 'accounts/9/locations/111/localPosts/1', text: '投稿が完了しました。' }; },
     notifyStaff: async (p, t) => { staff.push([p.id, t]); },
@@ -313,11 +313,17 @@ test('記事の無い登録は版の計算が前と同じ（送り済みのカ�
   assert.notEqual(postRevision(p), postRevision({ ...p, article: art }));
 });
 
-test('記事つきの登録は1枚のカードに投稿と記事が載り、承認で記事も出してよくなる', async () => {
+test('記事つきの登録は横にめくる2枚のカード（1枚目に投稿・2枚目に記事の表紙）になり、承認で記事も出してよくなる', async () => {
   const f = fixture();
-  const r = await queuePost({ ...input, article: art }, f.deps);
+  const r = await queuePost({ ...input, article: { ...art, coverUrl: 'https://example.jp/cover.png' } }, f.deps);
   assert.equal(r.sent, 1);
-  const bubble = JSON.stringify(f.sent[0][3]);
+  const c = f.sent[0][3];
+  assert.equal(c.type, 'carousel');
+  assert.equal(c.contents.length, 2);
+  assert.equal(c.contents[1].hero.url, 'https://example.jp/cover.png');
+  assert.match(JSON.stringify(c.contents[0]), /右のカード/);
+  assert.equal(JSON.stringify(c.contents[0].footer), JSON.stringify(c.contents[1].footer));
+  const bubble = JSON.stringify(c);
   assert.match(bubble, /ホームページの記事（まだ公開していません）/);
   assert.match(bubble, /example\.jp\/kakunin\/abc123/);
   assert.match(bubble, /Googleの投稿とホームページの記事の確認/);
