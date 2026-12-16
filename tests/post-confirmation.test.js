@@ -432,15 +432,12 @@ test('週の火曜10時（日本時間）を求める', () => {
   assert.equal(new Date(_day('wk20261222')).toISOString(), '2026-12-22T01:00:00.000Z');
   assert.ok(Number.isNaN(_day('wkunknown')));
 });
-test('月曜に届いたカードは火曜10時に公開できる', () => {
-  const p = { status: 'pending', week: 'wk20261221', storeId: '1', notifiedAt: '2026-12-21T04:00:00Z', createdAt: '2026-12-21T04:00:00Z' };
-  assert.equal(_pap(p, Date.parse('2026-12-22T00:59:00Z')), '3日たっていない');
-  assert.equal(_pap(p, Date.parse('2026-12-22T01:00:00Z')), '');
-});
-test('火曜の朝に届いたカードは18時間たつまで出さない', () => {
-  const p = { status: 'pending', week: 'wk20261221', storeId: '1', notifiedAt: '2026-12-22T00:00:00Z' };
-  assert.equal(_pap(p, Date.parse('2026-12-22T01:00:00Z')), '3日たっていない');
-  assert.equal(_pap(p, Date.parse('2026-12-23T01:00:00Z')), '');
+// 2026-12-16 社長「水曜9時に確認、土曜公開」
+test('水曜9時に届いたカードは3日後の土曜9時まで出さない', () => {
+  const p = { status: 'pending', week: 'wk20261221', storeId: '1', notifiedAt: '2026-12-23T00:00:00Z', createdAt: '2026-12-21T04:00:00Z' };
+  assert.equal(_pap(p, Date.parse('2026-12-24T01:00:00Z')), '3日たっていない');
+  assert.equal(_pap(p, Date.parse('2026-12-25T23:59:00Z')), '3日たっていない');
+  assert.equal(_pap(p, Date.parse('2026-12-26T00:00:00Z')), '');
 });
 test('確認不要の店は通知が無くても火曜に出す。ほかの店は出さない', () => {
   const p = { status: 'pending', week: 'wk20261221', storeId: '3223298429696960149', notifiedAt: null, createdAt: '2026-12-21T04:00:00Z' };
