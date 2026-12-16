@@ -428,7 +428,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'store-line-log' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -450,6 +450,13 @@ export default async function handler(req, res) {
     await kvSet('post_confirmation_enabled',req.body.enabled);
     await kvSet('post_confirmation_switch_log',[{at:new Date().toISOString(),enabled:req.body.enabled},...((await kvGet('post_confirmation_switch_log'))||[])].slice(0,20));
     return res.json({enabled:await kvGet('post_confirmation_enabled')===true});
+  }
+  // 店から公式LINEに届いた発言の記録（社内の読み取りだけ。2026-12-16）
+  if(action==='store-line-log'){
+    if(req.method!=='GET'||!_cronAuthOk)return res.status(405).json({error:'機械用の入口です'});
+    const {readStoreLog}=await import('../lib/store-line-log.js');
+    const since=/^\d{8}$/.test(String(req.query.since||''))?String(req.query.since):'';
+    return res.json(await readStoreLog(since,{get:kvGet}));
   }
   if(['post-confirm-queue','post-confirm-inventory','cron-post-autopublish','post-approve','post-edit'].includes(action)){
     const {handlePostConfirmation}=await import('../lib/post-confirmation-admin.js');

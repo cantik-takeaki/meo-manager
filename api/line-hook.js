@@ -10,6 +10,7 @@
 import crypto from 'node:crypto';
 import { kvGet, kvSet } from './_kv.js';
 import { LINE_TOKEN_KEY, LINE_TO_KEY, listText } from './_review_line.js';
+import { logStoreEvents } from '../lib/store-line-log.js';
 
 export const config = { api: { bodyParser: false } };   // 署名検証と中継に「届いたままの本文」が要る
 
@@ -66,6 +67,9 @@ export default async function handler(req, res) {
     //   ここは「見かけたグループを記録する」だけに留める。
   }
   if (seenChanged) await kvSet('line_seen_groups', seen);
+  // 店から届いた発言とボタンの操作を全部残す（2026-12-16 社長「公式ラインで返ってきた内容は全て記録として蓄積して」）。
+  // 記録に失敗しても、口コミのボタンと中継は止めない。
+  try { await logStoreEvents(events, { get: kvGet, set: kvSet }); } catch (err) { /* 記録だけ落ちる */ }
 
   // 2) 口コミのボタン（rv=ok/ng）はここで処理する
   const rvEvents = events.filter(e => e.type === 'postback' && /(^|&)rv=/.test((e.postback && e.postback.data) || ''));
