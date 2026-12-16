@@ -461,3 +461,20 @@ test('確認不要の店は通知先なしで登録でき、火曜10時に公開
   await autoPublishPosts({ ...f.deps, now: () => Date.parse('2026-12-22T01:00:00Z') });
   assert.equal(f.published.length, 1);
 });
+
+
+// 2026-12-16 社長「先方には連絡しなくていい」
+test('silent を付けた差し替えは店へ送らず、届いた時刻も変えない', async () => {
+  const f = fixture();
+  const a = await queuePost(input, f.deps);
+  const before = f.kv.get(POST_PREFIX + a.id);
+  const b = await queuePost({ ...input, summary: input.summary + '直した文です。', replace: true, silent: true }, f.deps);
+  assert.equal(b.replaced, true);
+  assert.equal(b.sent, 0);
+  assert.equal(f.sent.length, 1);
+  const p = f.kv.get(POST_PREFIX + a.id);
+  assert.equal(p.summary, input.summary + '直した文です。');
+  assert.equal(p.notifiedAt, before.notifiedAt);
+  assert.equal(p.status, 'pending');
+  assert.equal(p.history.at(-1).silent, true);
+});
