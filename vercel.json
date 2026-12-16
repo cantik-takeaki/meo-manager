@@ -20,6 +20,18 @@
       "schedule": "0 18 * * *"
     },
     {
+      "path": "/api/admin?action=cron-rank&chain=1",
+      "schedule": "20 18 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-rank&chain=1",
+      "schedule": "40 18 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-rank&chain=1",
+      "schedule": "0 19 * * *"
+    },
+    {
       "path": "/api/admin?action=cron-tamper",
       "schedule": "0 18 * * *"
     },
