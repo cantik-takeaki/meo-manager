@@ -9,8 +9,9 @@ const ok = { now, alerted: new Set(['r1']), latestId: 'a1' };
 test('3日たった星5の承認待ちは公開してよい', () => assert.equal(autoPublishable(base, ok), ''));
 test('3日たっていなければ公開しない', () => assert.equal(autoPublishable({ ...base, createdAt: new Date(now - 71 * H).toISOString() }, ok), '3日たっていない'));
 test('店へ届いた記録が無ければ公開しない', () => assert.match(autoPublishable(base, { ...ok, alerted: new Set() }), /通知/));
-test('星3以下は公開しない', () => assert.match(autoPublishable({ ...base, star: 3 }, ok), /星3以下/));
-test('苦情は公開しない', () => assert.match(autoPublishable({ ...base, review: '対応が悪く二度と行きません。最悪でした。' }, ok), /苦情/));
+test('星3以下も3日で公開する（2026-12-16）', () => assert.equal(autoPublishable({ ...base, star: 1 }, ok), ''));
+test('禅の口コミは出さない', () => assert.match(autoPublishable({ ...base, locationName: 'accounts/1/locations/3635533343268879986' }, ok), /禅/));
+test('苦情でも3日で公開する（2026-12-16）', () => assert.equal(autoPublishable({ ...base, review: '対応が悪く二度と行きません。最悪でした。' }, ok), ''));
 test('最新でない案は公開しない', () => assert.match(autoPublishable(base, { ...ok, latestId: 'b2' }), /最新/));
 test('承認済み・試験カードは公開しない', () => {
   assert.equal(autoPublishable({ ...base, status: 'sent' }, ok), '承認待ちではない');
