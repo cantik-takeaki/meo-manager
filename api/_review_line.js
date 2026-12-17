@@ -23,7 +23,8 @@ export const PENDING_PREFIX = 'rv_pending_';
 export function unavailableCard(p, paused = []) {
   if (!p) return false;
   const lid=String(p.sid||p.locationName||p.locId||'').match(/(?:locations[\/_])?(\d+)$/)?.[1];
-  return lid==='12710891692154182344' || lid==='3635533343268879986' || paused.some(v=>String(v.lid)===lid);
+  // 2026-12-17 羊大厨（契約終了 2026-11-14）の10月の承認待ちが自動公開の対象に残っていたので足す
+  return lid==='12710891692154182344' || lid==='3635533343268879986' || lid==='14984985453847878910' || paused.some(v=>String(v.lid)===lid);
 }
 const clip = (s, n) => { const t = String(s || '').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
 
