@@ -499,3 +499,26 @@ test('却下された同じ本文がGoogleにあっても、二重投稿とみ�
   assert.equal(r.status, 'published');
   assert.ok(calls.some(c => c[0] === 'POST'));
 });
+
+test('「投稿処理中」のまま10分を過ぎた記録は読み直す。Googleにあれば出し直さず確認待ちにする（2026-12-17 明洞）', async () => {
+  const f = fixture();
+  const key = POST_PREFIX + 's1', key2 = POST_PREFIX + 's2';
+  const base = { store: '試験店111', storeId: '111', week: '2026w50', summary: 'x', test: false };
+  f.kv.set(key, { ...base, id: 's1', status: 'publishing', approvedAt: new Date(T0 - 30 * 60000).toISOString() });
+  f.kv.set(key2, { ...base, id: 's2', status: 'publishing', approvedAt: new Date(T0 - 2 * 60000).toISOString() });
+  const r = await autoPublishPosts({ ...f.deps, now: () => T0, publish: async () => ({ status: 'skipped_duplicate', postName: 'accounts/9/locations/111/localPosts/7', text: '二重' }) });
+  assert.equal(f.kv.get(key).status, 'needs_check');
+  assert.equal(f.kv.get(key).postName, 'accounts/9/locations/111/localPosts/7');
+  assert.equal(f.kv.get(key2).status, 'publishing');  // 10分たっていない物は動いている途中かもしれないので触らない
+  assert.deepEqual(r.recovered, [['試験店111', 'needs_check']]);
+});
+
+test('実時間の上限を過ぎたら新しく出さずに残りを次の回へ回す（2026-12-17 明洞）', async () => {
+  const f = fixture();
+  for (const id of ['t1', 't2', 't3']) f.kv.set(POST_PREFIX + id, { id, store: '試験店111', storeId: '111', week: '2026w50', status: 'pending', notifiedAt: new Date(T0 - 100 * H).toISOString(), summary: 'x' });
+  let t = 0;
+  const r = await autoPublishPosts({ ...f.deps, now: () => T0, clock: () => t, budgetMs: 1000, publish: async () => { t += 800; return { status: 'published', postName: 'n', text: 'ok' }; } });
+  assert.equal(r.published.length, 2);
+  assert.match(r.deferred, /次の回/);
+  assert.equal([...f.kv.values()].filter(v => v?.status === 'pending').length, 1);
+});

@@ -138,6 +138,18 @@
     {
       "path": "/api/admin?action=cron-post-autopublish",
       "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-post-autopublish&slot=1",
+      "schedule": "10 1 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-post-autopublish&slot=2",
+      "schedule": "20 1 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-post-autopublish&slot=3",
+      "schedule": "0 3 * * *"
     }
   ]
 }
