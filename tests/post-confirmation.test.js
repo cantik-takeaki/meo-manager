@@ -487,3 +487,15 @@ test('受け付け後にGoogleが却下した投稿は「投稿失敗」にし�
     assert.equal(f.published.length, 0);
   }
 });
+
+test('却下された同じ本文がGoogleにあっても、二重投稿とみなさず出し直せる（2026-12-17 健美苑）', async () => {
+  const p = { id: 'k1', store: '試験店111', storeId: '111', locationName: 'accounts/9/locations/111', summary: '同じ本文です。', mediaUrl: 'https://cantik.co.jp/a.jpg', callToActionType: 'BOOK', callToActionUrl: 'https://example.jp/' };
+  const calls = [];
+  const request = async (url, o = {}) => { calls.push([o.method || 'GET', url]);
+    if (url.endsWith('pageSize=100')) return { ok: true, json: async () => ({ localPosts: [{ name: 'old', state: 'REJECTED', summary: '同じ本文です。' }] }) };
+    if (o.method === 'POST') return { ok: true, status: 200, json: async () => ({ name: 'new' }) };
+    return { ok: true, json: async () => ({ summary: '同じ本文です。', state: 'LIVE' }) }; };
+  const r = await publishLocalPost(p, { request, managed, token: async () => 't', unavailable: () => false });
+  assert.equal(r.status, 'published');
+  assert.ok(calls.some(c => c[0] === 'POST'));
+});

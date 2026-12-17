@@ -1868,7 +1868,7 @@ export default async function handler(req, res) {
     // 2026-12-17 Googleに却下された投稿を承認待ちへ戻す（中身の差し替えは --入れ替え --連絡しない、公開は cron-post-autopublish）
     for (const k0 of b.postReopen || []) {
       const k = 'post_pending_' + String(k0).replace(/^post_pending_/, '').replace(/[^0-9A-Za-z_\-]/g, ''), p = await kvGet(k);
-      if (!p || !(p.status === 'failed' && p.rejectedAt) && !(p.status === 'needs_check' && b.confirmRejected === true)) { out.skipped.push([k0, p ? p.status : 'なし']); continue; }
+      if (!p || !(p.status === 'failed' && p.rejectedAt) && !(['needs_check', 'skipped_duplicate'].includes(p.status) && b.confirmRejected === true)) { out.skipped.push([k0, p ? p.status : 'なし']); continue; }
       if (!dry) await kvSet(k, { ...p, status: 'pending', postName: '', reopenedAt: new Date().toISOString(), prevPostName: p.postName || '', prevResult: p.resultText || '' });
       out.reopened.push([k0, p.store]);
     }
