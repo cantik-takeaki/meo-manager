@@ -475,3 +475,15 @@ test('silent を付けた差し替えは店へ送らず、届いた時刻も変�
   assert.equal(p.status, 'pending');
   assert.equal(p.history.at(-1).silent, true);
 });
+
+test('受け付け後にGoogleが却下した投稿は「投稿失敗」にして、公開済みに数えない（2026-12-17 健美苑）', async () => {
+  for (const [ret, want] of [['rejected', 'failed'], [true, 'published'], [false, 'needs_check']]) {
+    const f = fixture();
+    const key = POST_PREFIX + 'r1';
+    f.kv.set(key, { id: 'r1', store: '試験店111', storeId: '111', week: '2026w50', status: 'needs_check', postName: 'accounts/9/locations/111/localPosts/9', summary: 'x' });
+    const r = await autoPublishPosts({ ...f.deps, verify: async () => ret });
+    assert.equal(f.kv.get(key).status, want);
+    if (want === 'failed') { assert.ok(f.kv.get(key).rejectedAt); assert.equal(r.failed.length, 1); assert.equal(r.verified.length, 0); }
+    assert.equal(f.published.length, 0);
+  }
+});
