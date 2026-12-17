@@ -1848,7 +1848,8 @@ export default async function handler(req, res) {
     const { publishConfirmedReview } = await import('../lib/review-confirmation-publish.js');
     const { kvScanKeys } = await import('./_kv.js');
     if ((await kvGet('review_autoreply_mode') || 'draft') === 'off') return res.json({ skipped: '口コミの自動返信が止まっています' });
-    const out = await autoPublishStale({ kvScanKeys, kvGet, kvSet, publish: publishConfirmedReview, prefix: PENDING_PREFIX, max: 10, dryRun: req.query.inspect === '1' });
+    const force = req.query.force === '1';
+    const out = await autoPublishStale({ kvScanKeys, kvGet, kvSet, publish: publishConfirmedReview, prefix: PENDING_PREFIX, max: force ? 60 : 10, dryRun: req.query.inspect === '1', force });
     if (req.query.inspect !== '1') await kvSet('cron_review_autopublish_last', { at: new Date().toISOString(), ...out });
     return res.json(out);
   }

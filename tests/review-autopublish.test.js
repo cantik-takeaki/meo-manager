@@ -55,3 +55,8 @@ test('確認不要の店は通知の記録が無くても3日で公開してよ�
   const p = { ...base, locationName: 'accounts/1/locations/2685172327706939152' };
   assert.equal(autoPublishable(p, { ...ok, alerted: new Set() }), '');
 });
+
+// 2026-12-17 社長「一旦現状で…投稿してしまって 先方に連絡はしないでいい」。管理用の force だけ通知と待ちを飛ばす
+test('force は通知が無く3日たっていなくても公開してよい', () => assert.equal(autoPublishable({ ...base, createdAt: new Date(now - 1 * H).toISOString() }, { ...ok, alerted: new Set(), force: true }), ''));
+test('force でも禅は出さない', () => assert.equal(autoPublishable({ ...base, locationName: 'accounts/1/locations/3635533343268879986' }, { ...ok, force: true }), '禅はまだ返さない'));
+test('force でも最新でない返信案は出さない', () => assert.equal(autoPublishable(base, { ...ok, latestId: 'zz', force: true }), '最新の返信案ではない'));
