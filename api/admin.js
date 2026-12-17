@@ -428,7 +428,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'store-line-log' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish');
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'store-line-log' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish' || (action === 'review-records' && req.method === 'POST'));
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -1843,6 +1843,41 @@ export default async function handler(req, res) {
     return previewReview(req,res);
   }
   // 店へ知らせてから3日返事が無い口コミの返信をGoogleへ公開する（社長指示 2026-12-03・承認例外⑦）。
+  // 2026-12-17 社長「馨屋の1件も原因調べて出して」「羊大厨の…情報消しておいて」「他も確認して」。
+  // 口コミの承認待ちの記録を機械から直す入口（合言葉だけ）。dryRun が既定。
+  //  reopen: Googleから読めずに失敗した記録を承認待ちへ戻す（送信はしていない失敗だけ）
+  //  close : 口コミが消えた・正しい返信がもう出ている記録を終わった状態にする
+  //  purgeLid: 契約終了の店の記録を消す（下の一覧の店だけ）
+  if (action === 'review-records' && req.method === 'POST') {
+    if (!_cronAuthOk) return res.status(401).json({ error: '機械用の入口です' });
+    const { kvDel, kvScanKeys } = await import('./_kv.js');
+    const b = req.body || {}, dry = b.dryRun !== false, out = { dryRun: dry, reopened: [], closed: [], deleted: [], skipped: [] };
+    for (const id of b.reopen || []) {
+      const k = PENDING_PREFIX + String(id).replace(/[^0-9a-f]/g, ''), p = await kvGet(k);
+      if (!p || p.status !== 'failed' || !/取得できない/.test(p.resultText || '')) { out.skipped.push([id, p ? p.status : 'なし']); continue; }
+      if (!dry) await kvSet(k, { ...p, status: 'pending', reopenedAt: new Date().toISOString(), prevResult: p.resultText });
+      out.reopened.push([id, p.store]);
+    }
+    const CLOSE = ['skipped_changed', 'skipped_replied', 'sent'];
+    for (const c of b.close || []) {
+      const k = PENDING_PREFIX + String(c.id || '').replace(/[^0-9a-f]/g, ''), p = await kvGet(k);
+      if (!p || !CLOSE.includes(c.status) || !['pending', 'failed', 'needs_check'].includes(p.status)) { out.skipped.push([c.id, p ? p.status : 'なし']); continue; }
+      if (!dry) await kvSet(k, { ...p, status: c.status, closedAt: new Date().toISOString(), closeNote: String(c.note || '').slice(0, 200) });
+      out.closed.push([c.id, p.store, c.status]);
+    }
+    const ENDED_PURGE = ['14984985453847878910'];
+    if (b.purgeLid) {
+      const lid = String(b.purgeLid);
+      if (!ENDED_PURGE.includes(lid)) return res.status(400).json({ error: '消せる店ではありません' });
+      const keys = new Set(await kvScanKeys('*' + lid + '*'));
+      for (const k of await kvScanKeys(PENDING_PREFIX + '*')) {
+        const p = await kvGet(k);
+        if (p && String(p.locationName || p.sid || '').endsWith(lid)) { keys.add(k); if (p.reviewId && await kvGet('rv_latest_' + p.reviewId)) keys.add('rv_latest_' + p.reviewId); }
+      }
+      for (const k of keys) { if (!dry) await kvDel(k); out.deleted.push(k); }
+    }
+    return res.json(out);
+  }
   if (req.method === 'GET' && action === 'cron-review-autopublish') {
     const { autoPublishStale } = await import('../lib/review-autopublish.js');
     const { publishConfirmedReview } = await import('../lib/review-confirmation-publish.js');
