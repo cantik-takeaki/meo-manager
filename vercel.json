@@ -132,6 +132,26 @@
       "schedule": "15 23 * * *"
     },
     {
+      "path": "/api/admin?action=cron-review-autopublish&retry=1&slot=0",
+      "schedule": "50 0 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-review-autopublish&retry=1&slot=1",
+      "schedule": "50 3 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-review-autopublish&retry=1&slot=2",
+      "schedule": "50 6 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-review-autopublish&retry=1&slot=3",
+      "schedule": "50 9 * * *"
+    },
+    {
+      "path": "/api/admin?action=cron-review-autopublish&retry=1&slot=4",
+      "schedule": "50 12 * * *"
+    },
+    {
       "path": "/api/admin?action=cron-review-autopublish",
       "schedule": "45 1 * * *"
     },
