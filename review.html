@@ -10,6 +10,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#5b6cff">
 <title>ご感想をお聞かせください</title>
+<link rel="stylesheet" href="/assets/review-common/kirikuchi.css?v=20261223">
 <style>
   :root{
     --primary:#5b6cff; --primary-d:#3a49e0; --primary-ink:#2733b8;
@@ -81,7 +82,7 @@
 
   /* ── チップ ── */
   .chips{ display:flex; flex-wrap:wrap; gap:9px; }
-  .chip{ border:1.5px solid var(--line); background:#fbfcfe; color:var(--ink); border-radius:999px;
+  .chip{ font-family:inherit; border:1.5px solid var(--line); background:#fbfcfe; color:var(--ink); border-radius:999px;
     padding:9px 16px; font-size:14px; font-weight:600; cursor:pointer; user-select:none;
     transition:.16s; }
   .chip:active{ transform:scale(.96); }
@@ -107,19 +108,9 @@
   .btn-line{ background:var(--line-green); color:#fff; margin-top:11px; box-shadow:0 8px 18px rgba(6,199,85,.3); }
   .btn-ghost{ background:#f1f3f9; color:var(--sub); margin-top:11px; }
 
-  /* ── 下書き・注記・同意 ── */
-  .draft{ width:100%; background:#f7f9ff; border:1.5px solid #e2e8ff; border-radius:14px; padding:16px;
-    font-size:15.5px; line-height:1.95; white-space:pre-wrap; margin:14px 0; font-family:inherit; color:var(--ink); }
-  textarea.draft{ resize:vertical; }
+  /* ── 注記 ── */
   .note{ font-size:12.5px; color:var(--sub); margin-top:11px; line-height:1.7; }
-  .consent{ display:flex; gap:11px; align-items:flex-start; background:#fff8ee; border:1px solid #ffe0ad;
-    border-radius:13px; padding:15px; margin:16px 0; font-size:13.5px; line-height:1.7; }
-  .consent input{ margin-top:3px; width:20px; height:20px; flex:none; accent-color:var(--primary); }
-
-  /* ── 読み込み ── */
-  .loading{ text-align:center; color:var(--sub); padding:26px; font-weight:600; }
-  .spin{ width:30px; height:30px; border:3px solid #e5e9f5; border-top-color:var(--primary); border-radius:50%; animation:s .9s linear infinite; margin:0 auto 12px; }
-  @keyframes s{ to{ transform:rotate(360deg); } }
+  .free-label{ display:block; font-size:14.5px; font-weight:800; margin-top:20px; }
 
   /* ── 完了 ── */
   .thanks{ text-align:center; padding:14px 6px 6px; }
@@ -158,35 +149,24 @@
     <div class="ratelabel" id="rateLabel">星をタップしてください</div>
   </div>
 
-  <!-- STEP1（高評価）: 良かった点を選ぶ -->
+  <!-- STEP1: 切り口を選び、ご自身で書く -->
   <div class="card hidden" id="step1">
     <div class="step">STEP 2</div>
-    <h2>良かった点を選んでください<span style="font-weight:600;font-size:14px;color:var(--sub)">（複数可）</span></h2>
-    <div class="chips" id="chips" style="margin-top:14px"></div>
-    <input class="free" id="freeWord" type="text" placeholder="その他、感じたこと（任意）">
-    <button class="btn btn-primary" id="genBtn" style="margin-top:18px" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>口コミの下書きを作る</button>
-    <p class="note">選んだ言葉をもとに、書き方のひな形を作ります。</p>
+    <h2>何について書きますか。</h2>
+    <p class="note" style="margin:8px 0 14px">切り口を選ぶと書き出しのヒントが出ます。<br>選ばずに書いても構いません。</p>
+    <div class="chips" id="chips"></div>
+    <div id="hintBox" class="hint-box" aria-live="polite" hidden><p id="hintTitle" class="hint-title"></p><ul id="hints"></ul></div>
+    <label for="freeWord" class="free-label">ご自身の言葉でお書きください</label>
+    <textarea class="free" id="freeWord" rows="6" maxlength="1500" placeholder="体験したままをお書きください。"></textarea>
+    <button class="btn btn-primary" id="copyBtn" style="margin-top:18px" disabled>書いた文章をコピーして次へ</button>
+    <p class="note hidden" id="copyError" role="status">コピーできませんでした。<br>文章を選択して手動でコピーしてください。</p>
+    <button class="btn btn-ghost hidden" id="manualNext">手動でコピーしたので次へ</button>
+    <button class="btn btn-ghost" id="writeOnGoogle">Googleの画面で直接書く</button>
+    <p class="note">良かった点も気になった点もそのままお書きください。<br>投稿は任意です。Googleでの投稿はご本人が行います。</p>
     <p class="note" style="margin-top:10px"><a href="#" id="toLowLink" style="color:var(--sub)">Googleではなく、お店にだけ伝えたいことがある方はこちら</a></p>
   </div>
 
-  <!-- STEP2（高評価）: 下書き確認・同意 -->
-  <div class="card hidden" id="step2">
-    <div class="step">STEP 3</div>
-    <h2>書き方のひな形です</h2>
-    <div class="loading hidden" id="genLoading"><div class="spin"></div>作成中…</div>
-    <div id="draftArea">
-      <textarea class="free draft" id="draftText" rows="6"></textarea>
-      <p class="note" style="color:#b45309;font-weight:600">これはあくまでひな形です。ご自身の感想をもとに、自由に書き直してご投稿ください。</p>
-      <div class="consent">
-        <input type="checkbox" id="consent">
-        <label for="consent">この内容（または修正したもの）を、自分の口コミとしてGoogleに投稿することに同意します。投稿は私自身が行うこと、店舗からの強制ではないことを理解しています。</label>
-      </div>
-      <button class="btn btn-google" id="copyBtn" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>コピーしてGoogleの投稿画面へ進む</button>
-      <button class="btn btn-ghost" id="regenBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 019-9 9 9 0 016.4 2.6L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 01-9 9 9 9 0 01-6.4-2.6L3 16"/><path d="M3 21v-5h5"/></svg>別の文章を作り直す</button>
-    </div>
-  </div>
-
-  <!-- STEP-LOW（低評価）: 店内フィードバック -->
+  <!-- STEP-LOW: 誰でも選べる店内フィードバック -->
   <div class="card hidden" id="stepLow">
     <div class="step">STEP 2</div>
     <h2 id="lowHeading">もう少し詳しくお聞かせください</h2>
@@ -197,13 +177,14 @@
     <p class="note">この内容はGoogleには公開されず、店舗の改善のためだけに使われます。</p>
   </div>
 
-  <!-- STEP3: 完了（高評価コピー後） -->
+  <!-- STEP3: Googleの投稿画面へ -->
   <div class="card hidden" id="step3">
     <div class="thanks">
       <div class="icon-badge green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="4" width="12" height="14" rx="2"/><path d="M16 4V3a1 1 0 00-1-1H5a1 1 0 00-1 1v13a1 1 0 001 1h1"/><path d="M11 12l2 2 3.5-3.5"/></svg></div>
       <h2>ありがとうございます！</h2>
-      <p style="color:var(--sub);font-size:14.5px">下書きをコピーしました。<br>Googleの投稿画面で貼り付けて投稿してください。</p>
+      <p id="googleGuide" style="color:var(--sub);font-size:14.5px"></p>
       <button class="btn btn-google" id="openGoogle" style="margin-top:20px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>Googleの口コミ投稿を開く</button>
+      <button class="btn btn-ghost" id="backWriting">感想の入力に戻る</button>
       <button class="btn btn-line hidden" id="lineBtn1"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 4 3.6 7.3 8.5 7.9.3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.6 1.1-.5 6-3.5 8.2-6C21.9 14.3 22 12.7 22 11c0-4.4-4.5-8-10-8z"/></svg>LINEで友だち追加</button>
     </div>
     <div class="leadbox" data-lead></div>
@@ -223,7 +204,7 @@
   <div class="foot">Powered by ラクラクMEO</div>
 </div>
 
-<script src="/assets/review-common/compose.js?v=20261222"></script>
+<script src="/assets/review-common/kirikuchi.js?v=20261223"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const STORE_ID = params.get('store') || '';
@@ -287,51 +268,11 @@ async function loadSurvey(){
   if (SURVEY.title) document.getElementById('headTitle').textContent = SURVEY.title;
   if (SURVEY.intro) document.getElementById('headIntro').textContent = SURVEY.intro;
   if (SURVEY.ratingQuestion) document.getElementById('ratingQuestion').textContent = SURVEY.ratingQuestion;
-  // 良かった点チップ
-  // ★選べる単語は業種に合わせる（2026-10-27・社長指示）。
-  //   それまでは店ごとの設定が無いと全店同じ8個（スタッフが丁寧・雰囲気が良い…）が出ていた。
-  //   飲食店なのに施術の話が混ざる食い違いの元になるので、業種から既定を選ぶ。
-  //   店ごとの設定（SURVEY.goodPoints）があれば、そちらを優先する。
-  //   ★並び順に意味がある。施術系を先に見ないと「中国式イヤーエステ」が飲食に取られる。
-  const CHIPS_BY_BIZ = [
-    [/整体|整骨|接骨|鍼|灸|カイロ|治療院|マッサージ|指圧|もみほぐし|リラク|足つぼ|足ツボ|エステ|アロマ|リンパ|イヤーエステ|耳かき/,
-     ['施術が丁寧', '説明が分かりやすい', '体が軽くなった', '力加減がちょうどいい', '院内が清潔',
-      '予約が取りやすい', '通いやすい', 'スタッフが感じよい', 'リラックスできた', 'また利用したい']],
-    [/ジム|トレーニング|フィットネス|パーソナル/,
-     ['指導が丁寧', '目標に合わせてくれる', '説明が分かりやすい', '続けやすい', '器具が充実',
-      '清潔感がある', '予約が取りやすい', '通いやすい', 'スタッフが感じよい', 'また利用したい']],
-    [/美容室|ヘアサロン|ネイル|まつげ|まつ毛|理容|床屋|美容院/,
-     ['仕上がりに満足', 'カウンセリングが丁寧', '要望を聞いてくれる', '施術が丁寧', '店内が落ち着く',
-      '予約が取りやすい', '通いやすい', 'スタッフが感じよい', '清潔感がある', 'また利用したい']],
-    [/カフェ|喫茶|コーヒー|スイーツ|パン屋|ベーカリー/,
-     ['ドリンクが美味しい', 'スイーツが美味しい', '店内が落ち着く', '席がゆったり', '接客が感じよい',
-      '長居しやすい', '写真が撮りたくなる', 'また来たい', 'コスパが良い', '清潔感がある']],
-    [/居酒屋|中華|中国料理|四川|韓国料理|家庭料理|郷土料理|料理店|食堂|レストラン|お好み焼|焼肉|寿司|そば|蕎麦|和食|ラーメン|定食|バル|ダイニング|鍋料理/,
-     ['料理が美味しい', '味付けが好み', '量がちょうどいい', '店の雰囲気が良い', '接客が感じよい',
-      '注文がしやすい', 'お酒の種類が多い', 'また来たい', '人にすすめたい', 'コスパが良い']],
-    [/レンタカー|カーシェア|自動車|整備|修理/,
-     ['手続きがスムーズ', '車がきれい', '説明が分かりやすい', '受付が感じよい', '希望に合う車があった',
-      '料金が分かりやすい', '受け渡しが早い', 'また利用したい', '相談しやすい', '清潔感がある']],
-    [/運送|配送|物流|引越|工事|リフォーム|原状回復|建築|不動産/,
-     ['対応が早い', '説明が分かりやすい', '見積が明確', '作業が丁寧', '要望を聞いてくれる',
-      '連絡がこまめ', '任せて安心', '相談しやすい', '仕上がりに満足', 'また依頼したい']],
-    [/ホームページ|サイト|web|ウェブ|制作|デザイン|広告|マーケティング|映像|動画/i,
-     ['要望を聞いてくれる', '提案が具体的', '説明が分かりやすい', '連絡が早い', '進行がスムーズ',
-      '公開後も相談できる', '料金が分かりやすい', '任せて安心', '仕上がりに満足', 'また依頼したい']]
-  ];
-  const bizText = [SURVEY.category, SURVEY.title, document.title].filter(Boolean).join(' ');
-  const byBiz = (CHIPS_BY_BIZ.find(function (row) { return row[0].test(bizText); }) || [])[1];
-  const presets = (SURVEY.goodPoints && SURVEY.goodPoints.length) ? SURVEY.goodPoints
-    : (byBiz || ['スタッフが丁寧', '説明が分かりやすい', '対応が早い', '清潔感がある',
-                 '雰囲気が良い', '相談しやすい', '料金が分かりやすい', 'また利用したい']);
-  const chipsEl = document.getElementById('chips');
-  chipsEl.innerHTML = '';
-  presets.forEach(w => {
-    const b = document.createElement('div');
-    b.className = 'chip'; b.textContent = w;
-    b.onclick = () => { b.classList.toggle('on'); b.classList.contains('on') ? selected.add(w) : selected.delete(w); updateGenBtn(); };
-    chipsEl.appendChild(b);
-  });
+  // 書く時の切り口。業種から選ぶだけで、店ごとの宣伝の語は出さない（assets/review-common/kirikuchi.js）。
+  const bizText = [SURVEY.category, SURVEY.title, STORE_NAME].filter(Boolean).join(' ');
+  window.reviewHints.mount({ chips: document.getElementById('chips'), box: document.getElementById('hintBox'),
+    title: document.getElementById('hintTitle'), list: document.getElementById('hints'),
+    group: window.reviewHints.groupFor(bizText), lang: 'ja', chipClass: 'chip' });
   // LINEボタン
   if (SURVEY.lineUrl){
     ['lineBtn1','lineBtn2'].forEach(id => {
@@ -396,69 +337,34 @@ function chooseRating(n){
   RATING = n; paintStars(n);
   document.getElementById('rateLabel').textContent = RATE_LABELS[n] || '';
   kpiTrack('rate', n);
-  const threshold = SURVEY?.lowThreshold || 4;
-  const gate = SURVEY?.gateMode || 'branch';
   setTimeout(() => {
+    // 星で分けない（Googleの「否定的なクチコミを妨げる・肯定的なクチコミを選んで募る」禁止に合わせる）。
+    // 星に関係なく全員に同じ画面を出す。お店にだけ伝えたい人は、画面の下の案内から進める。
     document.getElementById('step0').classList.add('hidden');
-    // 2026-10-15：星で分けない（Googleの「否定的なクチコミを妨げる・肯定的なクチコミを選んで募る」禁止に合わせる）。
-    // 星に関係なく全員をGoogleの流れに案内する。お店にだけ伝えたい人は、STEP2の下の案内から店内フィードバックへ進める。
-    if (true){
-      // 高評価 → Google誘導フロー
-      document.getElementById('step1').classList.remove('hidden');
-      setStep(2);
-    } else {
-      // 低評価 → 店内フィードバック
-      document.getElementById('stepLow').classList.remove('hidden');
-      setStep(2);
-    }
+    document.getElementById('step1').classList.remove('hidden');
+    setStep(2);
   }, 280);
 }
 
-// ── 高評価フロー ──
-const selected = new Set();
-let freeEl, _surveyTracked = false;
-function words(){ const arr=[...selected]; const f=(document.getElementById('freeWord').value||'').trim(); if(f) arr.push(f); return arr; }
-function updateGenBtn(){ document.getElementById('genBtn').disabled = words().length === 0; }
-
-async function generate(){
+// ── 書いてGoogleへ進む ──
+const freeWord = document.getElementById('freeWord');
+let _surveyTracked = false;
+// 渡すのはお客様が打った文章だけ。直接書く時は何も渡さない。
+function goGoogle(direct){
   if(!_surveyTracked){ kpiTrack('survey'); _surveyTracked = true; }
+  document.getElementById('googleGuide').innerHTML = direct
+    ? 'Googleの画面で評価を選び<br>ご自身の言葉でお書きください。'
+    : 'ご自身で書いた文章をコピーしました。<br>Googleの投稿画面で貼り付けて投稿してください。';
   document.getElementById('step1').classList.add('hidden');
-  document.getElementById('step2').classList.remove('hidden');
+  document.getElementById('step3').classList.remove('hidden');
   setStep(3);
-  document.getElementById('draftArea').style.display = 'none';
-  document.getElementById('genLoading').classList.remove('hidden');
-  document.getElementById('consent').checked = false;
-  document.getElementById('copyBtn').disabled = true;
-  try {
-    // 2026-12-22 下書きの旧入口は店員のログインが要るため、お客様の端末では必ず失敗していた（YRC・なごみ）。端末の中で組む。
-    const localDraft = window.reviewCompose ? window.reviewCompose('service', [], [...selected], (document.getElementById('freeWord').value||'').trim()) : '';
-    if (localDraft) {
-      document.getElementById('genLoading').classList.add('hidden');
-      document.getElementById('draftArea').style.display = '';
-      document.getElementById('draftText').value = localDraft;
-      kpiTrack('ai');
-      return;
-    }
-    const res = await fetch('/api/generate-content', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ locationId: STORE_ID, type:'review_draft', words: words() })
-    });
-    const data = await res.json();
-    document.getElementById('genLoading').classList.add('hidden');
-    document.getElementById('draftArea').style.display = '';
-    document.getElementById('draftText').value = data.content || '（生成できませんでした。もう一度お試しください）';
-    if (data.content) kpiTrack('ai');
-  } catch(e){
-    document.getElementById('genLoading').classList.add('hidden');
-    document.getElementById('draftArea').style.display = '';
-    document.getElementById('draftText').value = '通信エラーが発生しました。もう一度お試しください。';
-  }
+  renderLeadBox();
 }
 
 // 誰でも（星に関係なく）お店にだけ伝える流れを選べる
 document.getElementById('toLowLink').onclick = (e) => { e.preventDefault(); document.getElementById('step1').classList.add('hidden'); document.getElementById('stepLow').classList.remove('hidden'); setStep(2); };
 
-// ── 低評価フロー ──
+// ── お店にだけ伝える流れ ──
 const lowText = document.getElementById('lowText');
 lowText.oninput = () => { document.getElementById('lowSubmit').disabled = lowText.value.trim().length < 2; };
 document.getElementById('lowSubmit').onclick = async () => {
@@ -481,14 +387,20 @@ document.getElementById('lowSubmit').onclick = async () => {
   renderLeadBox();
 };
 
-document.getElementById('consent').onchange = (e) => { document.getElementById('copyBtn').disabled = !e.target.checked; };
 document.getElementById('copyBtn').onclick = async () => {
-  const text = document.getElementById('draftText').value;
-  try { await navigator.clipboard.writeText(text); } catch(e){}
-  document.getElementById('step2').classList.add('hidden');
-  document.getElementById('step3').classList.remove('hidden');
-  setStep(0);
-  renderLeadBox();
+  try { await navigator.clipboard.writeText(freeWord.value); goGoogle(false); }
+  catch(e){
+    document.getElementById('copyError').classList.remove('hidden');
+    document.getElementById('manualNext').classList.remove('hidden');
+    freeWord.focus(); freeWord.select();
+  }
+};
+document.getElementById('manualNext').onclick = () => { if (freeWord.value.trim()) goGoogle(false); };
+document.getElementById('writeOnGoogle').onclick = () => goGoogle(true);
+document.getElementById('backWriting').onclick = () => {
+  document.getElementById('step3').classList.add('hidden');
+  document.getElementById('step1').classList.remove('hidden');
+  setStep(2);
 };
 document.getElementById('openGoogle').onclick = () => {
   const url = (SURVEY && SURVEY.googleUrl) ? SURVEY.googleUrl : (params.get('g') || '');
@@ -501,9 +413,7 @@ document.getElementById('openGoogle').onclick = () => {
   window.open(url, '_blank');
 };
 
-document.getElementById('genBtn').onclick = generate;
-document.getElementById('regenBtn').onclick = generate;
-document.getElementById('freeWord').oninput = updateGenBtn;
+freeWord.oninput = () => { document.getElementById('copyBtn').disabled = !freeWord.value.trim(); };
 loadSurvey();
 </script>
 </body>

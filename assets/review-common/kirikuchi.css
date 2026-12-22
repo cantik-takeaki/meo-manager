@@ -1,0 +1,11 @@
+/* 切り口を選んだ時に出る書き出しのヒント。色は各ページの基調色を受け継ぐ。 */
+.hint-box{background:color-mix(in srgb,var(--brand,var(--primary)) 6%,#fff);border-radius:6px;padding:16px 18px;margin:0 0 24px}
+.chips+.hint-box{margin:16px 0 0;border-radius:13px;padding:14px}
+.hint-box .hint-title{font-size:13px;font-weight:700;color:var(--brand,var(--primary-ink));margin:0 0 6px}
+.hint-box ul{margin:0;padding-left:1.2em}
+.hint-box li{font-size:15px;line-height:1.75;padding:3px 0;color:var(--ink);text-wrap:balance}
+.chips+.hint-box li{font-size:14px}
+/* 文字の量に合わせて入力欄を広く取る */
+#freeWord{min-height:150px}
+/* 自社の画面は押せない時も青いままだったので、押せないと分かる色にする */
+body[data-family=business] .primary:disabled{background:#e4e9f1;color:#5f6f86;border-color:#e4e9f1}
