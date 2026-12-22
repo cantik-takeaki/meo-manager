@@ -428,7 +428,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'store-line-log' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish' || (action === 'review-records' && req.method === 'POST'));
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'store-line-log' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish' || (action === 'review-records' && req.method === 'POST') || (action === 'store-relink' && req.method === 'POST'));
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -1848,6 +1848,15 @@ export default async function handler(req, res) {
   //  reopen: Googleから読めずに失敗した記録を承認待ちへ戻す（送信はしていない失敗だけ）
   //  close : 口コミが消えた・正しい返信がもう出ている記録を終わった状態にする
   //  purgeLid: 契約終了の店の記録を消す（下の一覧の店だけ）
+  if (action === 'store-relink') {
+    if (req.method !== 'POST' || !_cronAuthOk) return res.status(401).json({ error: '機械用の入口です' });
+    const { kvScanKeys, kvGetMany, kvCompareSet } = await import('./_kv.js');
+    const { relinkStore } = await import('../lib/store-relink.js');
+    const b = req.body || {};
+    const out = await relinkStore({ from: b.from, globals: Array.isArray(b.globals) ? b.globals.map(String) : [], dryRun: b.dryRun !== false, undo: b.undo === true },
+      { get: kvGet, set: kvSet, scan: kvScanKeys, many: kvGetMany, compareSet: kvCompareSet });
+    return res.status(out.error ? 400 : 200).json(out);
+  }
   if (action === 'review-records' && req.method === 'POST') {
     if (!_cronAuthOk) return res.status(401).json({ error: '機械用の入口です' });
     const { kvDel, kvScanKeys } = await import('./_kv.js');
