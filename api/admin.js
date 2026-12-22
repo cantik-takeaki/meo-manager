@@ -1744,12 +1744,27 @@ export default async function handler(req, res) {
     if (Array.isArray(b.serviceItems)) {
       if (b.serviceItems.length > 100) return res.status(400).json({ error: 'メニューは100件までです' });
       const cat = before.categories?.primaryCategory?.name;
+      // 2026-12-22：項目ごとの業種と、Googleの既定のサービスを保てるようにした（指定が無ければ今までどおり主業種の自由入力）
+      const cats = [cat, ...(before.categories?.additionalCategories || []).map(c => c.name)].filter(Boolean);
       const items = [];
       for (const s of b.serviceItems) {
+        if (s?.serviceTypeId) {
+          if (!/^job_type_id:[a-z0-9_]+$/.test(String(s.serviceTypeId))) return res.status(400).json({ error: '既定のサービスの番号が不正です: ' + String(s.serviceTypeId).slice(0, 40) });
+          const sd = String(s?.description || '').replace(/\s*\n\s*/g, '').replace(/\s+/g, ' ').trim();
+          if (sd.length > 300) return res.status(400).json({ error: '説明は300字までです: ' + s.serviceTypeId });
+          if (sd) texts.push(sd);
+          const st = { structuredServiceItem: { serviceTypeId: String(s.serviceTypeId), ...(sd ? { description: sd } : {}) } };
+          if (s.price !== undefined && s.price !== null && s.price !== '') {
+            if (!/^\d{1,7}$/.test(String(s.price))) return res.status(400).json({ error: '料金は円の整数で指定してください: ' + s.serviceTypeId });
+            st.price = { currencyCode: 'JPY', units: String(s.price) };
+          }
+          items.push(st); continue;
+        }
+        if (s?.category && !cats.includes(String(s.category))) return res.status(400).json({ error: 'その業種はこの店に登録されていません: ' + String(s.category).slice(0, 60) });
         const name = String(s?.name || '').replace(/\s+/g, ' ').trim(), desc = String(s?.description || '').replace(/\s*\n\s*/g, '').replace(/\s+/g, ' ').trim();  // Googleは改行と連続空白を断る
         if (!name || name.length > 140 || desc.length > 300) return res.status(400).json({ error: 'メニュー名は1〜140字・説明は300字までです: ' + name.slice(0, 30) });
         texts.push(name, desc);
-        const it = { freeFormServiceItem: { category: cat, label: { displayName: name, languageCode: 'ja', ...(desc ? { description: desc } : {}) } } };
+        const it = { freeFormServiceItem: { category: s.category ? String(s.category) : cat, label: { displayName: name, languageCode: 'ja', ...(desc ? { description: desc } : {}) } } };
         if (s.price !== undefined && s.price !== null && s.price !== '') {
           if (!/^\d{1,7}$/.test(String(s.price))) return res.status(400).json({ error: '料金は円の整数で指定してください: ' + name.slice(0, 30) });
           it.price = { currencyCode: 'JPY', units: String(s.price) };

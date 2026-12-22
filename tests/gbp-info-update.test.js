@@ -21,6 +21,10 @@ test('機械から店の登録内容を書き換える入口：管理中の店�
   assert.equal((await call({location:'locations/111',serviceItems:[{name:'温熱\u{1F60A}',price:1}]})).statusCode,400,'絵文字は止める');
   const dry=await call({location:'locations/111',serviceItems:[{name:'温熱  60分',description:'説明の1文。\n次の文。',price:7990}],dryRun:true});
   assert.equal(dry.statusCode,200);assert.equal(dry.body.body.serviceItems[0].price.units,'7990');assert.equal(dry.body.body.serviceItems[0].freeFormServiceItem.label.description,'説明の1文。次の文。');assert.equal(dry.body.body.serviceItems[0].freeFormServiceItem.label.displayName,'温熱 60分');assert.equal(dry.body.body.serviceItems[0].freeFormServiceItem.category,'categories/gcid:massage');
+  const st=await call({location:'locations/111',serviceItems:[{serviceTypeId:'job_type_id:ear_cleaning'},{name:'耳かき 30分',category:'categories/gcid:massage',price:3680}],dryRun:true});
+  assert.equal(st.statusCode,200);assert.equal(st.body.body.serviceItems[0].structuredServiceItem.serviceTypeId,'job_type_id:ear_cleaning','既定のサービスをそのまま保つ');assert.equal(st.body.body.serviceItems[1].freeFormServiceItem.category,'categories/gcid:massage','項目ごとの業種を保つ');
+  assert.equal((await call({location:'locations/111',serviceItems:[{name:'a',category:'categories/gcid:restaurant'}],dryRun:true})).statusCode,400,'店に無い業種は止める');
+  assert.equal((await call({location:'locations/111',serviceItems:[{serviceTypeId:'x y'}],dryRun:true})).statusCode,400,'既定のサービスの番号の形を確かめる');
   assert.equal(google.filter(g=>g[0]==='PATCH').length,0,'試しでは書かない');
   const ok=await call({location:'locations/111',serviceItems:[{name:'温熱 60分',price:7990}],attributes:{url_appointment:'https://beauty.example.test/'}});
   assert.equal(ok.statusCode,200);assert.equal(google.filter(g=>g[0]==='PATCH').length,2);
