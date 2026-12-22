@@ -223,6 +223,7 @@
   <div class="foot">Powered by ラクラクMEO</div>
 </div>
 
+<script src="/assets/review-common/compose.js?v=20261222"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const STORE_ID = params.get('store') || '';
@@ -429,6 +430,15 @@ async function generate(){
   document.getElementById('consent').checked = false;
   document.getElementById('copyBtn').disabled = true;
   try {
+    // 2026-12-22 下書きの旧入口は店員のログインが要るため、お客様の端末では必ず失敗していた（YRC・なごみ）。端末の中で組む。
+    const localDraft = window.reviewCompose ? window.reviewCompose('service', [], [...selected], (document.getElementById('freeWord').value||'').trim()) : '';
+    if (localDraft) {
+      document.getElementById('genLoading').classList.add('hidden');
+      document.getElementById('draftArea').style.display = '';
+      document.getElementById('draftText').value = localDraft;
+      kpiTrack('ai');
+      return;
+    }
     const res = await fetch('/api/generate-content', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ locationId: STORE_ID, type:'review_draft', words: words() })

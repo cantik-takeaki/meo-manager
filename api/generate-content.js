@@ -20,11 +20,12 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 // 2026-09-13に口コミ自動返信が全件空になった原因調査で、type別ではなく
 // 「同じtypeが成功したり失敗したりする」＝一時的な失敗と判明したので、再試行と多段フォールバックを入れる。
 // ※キーとURLは絶対にこの文字列へ入れない（レスポンスに出るため）。
+const GROQ_GONE = new Set();
 let LAST_LLM_ERROR = '';
 let GEMINI_DOWN_UNTIL = 0; // 枠切れを踏んだ時刻＋10分。この間はGeminiを飛ばす
 let LAST_LLM_VIA = '';   // 実際に answer を返したモデル名（どっちで動いているかを画面で確認できるように）
 function llmLastVia() { return LAST_LLM_VIA; }
-function llmLastError() { return LAST_LLM_ERROR; }
+export function llmLastError() { return LAST_LLM_ERROR; }
 
 const GEMINI_FALLBACKS = [GEMINI_MODEL, 'gemini-2.5-flash-lite'];
 // 2026-09-13実測：このGroqキーでは llama-3.3-70b-versatile も llama-3.1-8b-instant も
@@ -55,7 +56,7 @@ export async function llmComplete(prompt, { maxTokens = 600, temperature = 0.7, 
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(9000),
           });
           const d = await r.json();
           const text = (d?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
@@ -79,6 +80,7 @@ export async function llmComplete(prompt, { maxTokens = 600, temperature = 0.7, 
   const GROQ = process.env.GROQ_API_KEY;
   if (!GROQ) { reasons.push('groq:キー未設定'); LAST_LLM_ERROR = reasons.join(' / '); return ''; }
   for (const model of GROQ_FALLBACKS) {
+    if (GROQ_GONE.has(model)) continue; // 廃止と返ったモデルは同じ実行の中で引き直さない（2026-12-22 時間切れの元）
     try {
       // gpt-oss系は思考トークンを先に使うので、max_tokensが小さいと本文が空のまま返る。
       // reasoning_effort=low と上乗せした枠で本文を出させる。
@@ -92,11 +94,12 @@ export async function llmComplete(prompt, { maxTokens = 600, temperature = 0.7, 
       if (isOss) payload.reasoning_effort = 'low';
       const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST', headers: { Authorization: `Bearer ${GROQ}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(9000),
       });
       const d = await r.json();
       const text = (d.choices?.[0]?.message?.content || '').trim();
       if (text) { if(validateResponse&&!validateResponse(text)){reasons.push('groq:'+model+':invalid_selection');continue;} LAST_LLM_VIA = 'groq:' + model; return text; }
+      if (/does not exist|do not have access|decommissioned/i.test(String(d?.error?.message || ''))) GROQ_GONE.add(model);
       const fin = d.choices?.[0]?.finish_reason || '';
       reasons.push(`groq:${model}:${String(d?.error?.message || (r.status + (fin ? '/' + fin : '/empty'))).slice(0, 80)}`);
     } catch (e) { reasons.push(`groq:${model}:${String(e.message).slice(0, 60)}`); }

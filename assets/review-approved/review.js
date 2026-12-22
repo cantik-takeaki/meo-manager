@@ -72,7 +72,7 @@ function renderItems(){const c=STORE_ITEMS[STORE_ID];if(!c||!$('itemBlock'))retu
  $('items').replaceChildren();for(const it of [...c.items,'__other']){const b=document.createElement('button');b.type='button';b.className='point';b.textContent=it==='__other'?(ITEM_OTHER[lang]||ITEM_OTHER.ja):it;b.setAttribute('aria-pressed',String(pickedItems.has(it)));b.addEventListener('click',()=>{pickedItems.has(it)?pickedItems.delete(it):pickedItems.add(it);b.setAttribute('aria-pressed',String(pickedItems.has(it)));if(it==='__other'){$('itemOther').hidden=!pickedItems.has(it);if(!$('itemOther').hidden)$('itemOther').focus();}updateGenerate();});$('items').append(b);}
  $('itemOther').placeholder=ITEM_OTHER_PH[lang]||ITEM_OTHER_PH.ja;$('itemOther').oninput=updateGenerate;}
 function updateGenerate(){$('generate').disabled=busy||(!selected.size&&!pickedItems.size&&!$('freeWord').value.trim());}
-const publicStores=new Set(["locations_5578260952676210890", "locations_12332122902027297880", "locations_2627626953772130095", "locations_14391760168482892177", "locations_5106899372643700327", "locations_1959110751756847691", "locations_13828016303183421848", "locations_12710891692154182344", "locations_4456760885406966783", "locations_10230344167681762018", "locations_14671860755109416873", "locations_12301127793604271342", "locations_5780589838975014369", "locations_9518356864474251537", "locations_3901960261682938856", "locations_2654171132731280268", "locations_2965085144069334569"]);
+const publicStores=new Set(["locations_5578260952676210890", "locations_12332122902027297880", "locations_2627626953772130095", "locations_14391760168482892177", "locations_5106899372643700327", "locations_1959110751756847691", "locations_13828016303183421848", "locations_12710891692154182344", "locations_4456760885406966783", "locations_10230344167681762018", "locations_14671860755109416873", "locations_12301127793604271342", "locations_5780589838975014369", "locations_9518356864474251537", "locations_3901960261682938856", "locations_2654171132731280268", "locations_2965085144069334569", "locations_2685172327706939152"]);
 async function publicDraft(chosen,free) {
  // 自由記述だけの場合は通信せず、本人の文章をそのまま表示。
  if(!chosen.length)return window.reviewSentenceLines(free);
@@ -111,8 +111,7 @@ async function generate(){
   if(lang==='ja'&&window.reviewCompose){draft=window.reviewCompose(kind,itemNames,pointKeys,free);}
   else if(LOCAL_PREVIEW){draft=[...chosen,free].filter(Boolean).join(lang==='ja'?'。\n':'\n');}
   else if(!draft){
-   if(publicStores.has(STORE_ID)){draft=await publicDraft(chosen,free);}else{const r=await fetch('/api/generate-content',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({locationId:STORE_ID,type:'review_draft',words:[...chosen,free].filter(Boolean),language:lang,qrToken:params.get('t')||''})});
-   if(!r.ok)throw new Error('response');const d=await r.json();draft=d.text||d.content||d.draft||d.result;if(typeof draft!=='string'||!draft.trim())throw new Error('empty');}
+   if(publicStores.has(STORE_ID)){draft=await publicDraft(chosen,free);}else{/* 2026-12-22 旧入口は店員のログインが要り必ず失敗していた。選んだ文と原文をそのままつなぐ */const end=lang==='zh'?'。':'.';draft=[...chosen,free].filter(Boolean).map(x=>/[.!?。！？]$/.test(x)?x:x+end).join(lang==='zh'?'':' ');}
   }
   if(draft===null)return;
   $('draft').value=draft;$('consent').checked=false;$('copy').disabled=true;$('manualNext').hidden=true;show('confirm');if(LOCAL_PREVIEW)status('previewDraft');if(!surveyTracked){track('survey');surveyTracked=true;}track('ai');
