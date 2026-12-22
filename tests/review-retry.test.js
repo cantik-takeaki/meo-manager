@@ -64,3 +64,12 @@ test('自動公開の入口で使う部品がすべて読み込まれている�
   const block = src.slice(i, src.indexOf('return res.json(out);', i));
   for (const name of ['autoPublishStale', 'publishConfirmedReview', 'kvScanKeys', 'notifyStaffText']) assert.match(block, new RegExp(`const \\{ ${name} \\} = await import`), name);
 });
+
+test('時間の数字を写した返信案から数字だけを外す（2026-12-22 明洞）', async () => {
+  const { humanize } = await import('../lib/review-routing.js');
+  for (const [a, b] of [['100分のあかすりを気に入っていただけて励みになります。', 'あかすりを気に入っていただけて励みになります。'],
+    ['あかすり100分を気に入っていただけて励みになります。', 'あかすりを気に入っていただけて励みになります。'],
+    ['先日は１００分コースのあかすりを受けていただき励みになります。', '先日はあかすりを受けていただき励みになります。'],
+    ['あかすり100分のご感想が励みになります。', 'あかすりのご感想が励みになります。'],
+    ['スタッフの対応を喜んでいただけて励みになります。', 'スタッフの対応を喜んでいただけて励みになります。']]) assert.equal(humanize(a), b);
+});
