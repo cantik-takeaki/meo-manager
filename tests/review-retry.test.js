@@ -55,3 +55,12 @@ test('不採用の理由を言葉で返す', () => {
   assert.match(replyProblems(rv, 'あかすり100分でスベスベになったと伺い励みになります。', []).join(), /数字/);
   assert.equal(validateReply(rv, '', []), false);
 });
+
+test('自動公開の入口で使う部品がすべて読み込まれている（2026-12-22 読み込み漏れで500）', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../api/admin.js', import.meta.url), 'utf8');
+  const i = src.indexOf("action === 'cron-review-autopublish') {");
+  assert.ok(i > 0);
+  const block = src.slice(i, src.indexOf('return res.json(out);', i));
+  for (const name of ['autoPublishStale', 'publishConfirmedReview', 'kvScanKeys', 'notifyStaffText']) assert.match(block, new RegExp(`const \\{ ${name} \\} = await import`), name);
+});
