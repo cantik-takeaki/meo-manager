@@ -125,3 +125,15 @@ test('口コミの言葉をはめた締めは物や時期の名前だけ通す�
   assert.equal(_cc('アカスリもお待ちしております。', ind, '次はアカスリに行きます'), 'アカスリもお待ちしております。');
   assert.equal(_cc('次はエビチリ定食でお待ちしております。', ind, '次はエビチリ定食を食べたい'), '次はエビチリ定食でお待ちしております。');
 });
+
+test('2026-12-22 本文の無い口コミには、星がいくつでも感想・意見をもらったと書かない',()=>{
+  const base={locationId:'1403240885809040119',reviewId:'y18'};
+  for(const star of [1,2,3,4,5]) for(const complaint of [false,true]) {
+    const r=formatOwnerReply(complaint?'ご期待に沿えず申し訳ございません。':'いただいた評価を社内で共有いたします。','宮古島YRCレンタカー','',{...base,star,complaint});
+    assert.ok(r); assert.doesNotMatch(r,/感想|意見|お声|お言葉/);
+    assert.ok(!checkReply(r,{...base,star,hasBody:false}).some(x=>x.includes('本文の無い')));
+  }
+  const bad='この度はご利用いただき率直なご感想をありがとうございます。\n\nいただいた評価を社内で共有いたします。\nまたのご利用をお待ちしております。\n\n-宮古島YRCレンタカー-';
+  assert.ok(checkReply(bad,{...base,star:3,hasBody:false}).some(x=>x.includes('本文の無い')));
+  assert.ok(!checkReply(bad,{...base,star:3}).some(x=>x.includes('本文の無い')));
+});
