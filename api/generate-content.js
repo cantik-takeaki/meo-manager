@@ -2,7 +2,7 @@ import {buildConsultEvidence,consultSelectionPrompt,parseConsultChoices,finalize
 import {postPrompt,checkPost,refinePostDraft} from '../lib/post-policy.js';
 import { highRatingGuidance, highRatingDraftFits } from '../lib/review-routing.js';
 import { formatOwnerReply, ownerReplyStyle } from '../lib/review-format.js';
-import { publicReview } from '../lib/public-review-draft.js';
+import { publicQuestions } from '../lib/public-review-questions.js';
 import { requireStaff } from './_auth.js';
 // api/generate-content.js — キーワード＋ナレッジから自然な文章を生成
 import { kvGet } from './_kv.js';
@@ -147,8 +147,13 @@ function bizPhrasing(category, storeName) {
 }
 
 export default async function handler(req, res) {
-  if (req.method === 'POST' && req.body?.type === 'public_review_draft') {
-    return publicReview(req, res, llmComplete);
+  // お客様の口コミの画面：切り口に合う問いかけだけを返す。
+  if (req.method === 'POST' && req.body?.type === 'public_review_questions') {
+    return publicQuestions(req, res, llmComplete);
+  }
+  // 完成した口コミの文を返す入口は閉じた（2026-12-23）。口コミの内容を店が指定することはGoogleの決まりで禁じられている。
+  if (['public_review_draft', 'review_draft'].includes(req.body?.type)) {
+    return res.status(410).json({ error: '口コミの文を作る機能は終了しました。ご自身の言葉でお書きください。' });
   }
   if (!await requireStaff(req,res)) return;
   res.setHeader('Access-Control-Allow-Origin', '*');

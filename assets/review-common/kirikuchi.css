@@ -9,3 +9,5 @@
 #freeWord{min-height:150px}
 /* 自社の画面は押せない時も青いままだったので、押せないと分かる色にする */
 body[data-family=business] .primary:disabled{background:#e4e9f1;color:#5f6f86;border-color:#e4e9f1}
+/* 問いかけを語の途中で折り返さない。対応していない端末では普通の折り返しになる。 */
+.hint-box li:lang(ja){word-break:auto-phrase;text-wrap:wrap}

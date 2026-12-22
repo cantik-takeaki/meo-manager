@@ -29,7 +29,7 @@ test('無効なQR、受付停止、過剰な呼出し、別業種の選択、別
   assert.equal((await call({...base,selected:['料理がおいしい']})).code,400);
   assert.equal((await call(base,{},true,'https://elsewhere.test')).code,403);
 });
-test('公開入口からCookieなしで生成。管理用の生成は引き続きログイン必須',async()=>{
+test('公開入口はCookieなしで問いかけだけを返し文は返さない。管理用の生成は引き続きログイン必須',async()=>{
   const handler=(await import('../api/generate-content.js')).default;
   const original=global.fetch;
   const previous=[process.env.KV_REST_API_URL,process.env.KV_REST_API_TOKEN];
@@ -38,7 +38,8 @@ test('公開入口からCookieなしで生成。管理用の生成は引き続�
   function response(){return {code:200,setHeader(){},status(n){this.code=n;return this;},json(v){this.data=v;return this;}};}
   try{
     const req={method:'POST',headers:{host:'example.test',origin:'https://example.test'},socket:{remoteAddress:'127.0.0.1'},body:{type:'public_review_draft',locationId:hoshino,language:'ja',selected:[],free:note}};
-    const guest=response();await handler(req,guest);assert.equal(guest.code,200);assert.equal(guest.data.content,formattedNote);
+    const closed=response();await handler(req,closed);assert.equal(closed.code,410);assert.equal(closed.data.content,undefined);
+    const guest=response();await handler({...req,body:{type:'public_review_questions',locationId:hoshino,language:'ja',angle:'explain'}},guest);assert.equal(guest.code,200);assert.equal(guest.data.questions.length,2);assert.equal(guest.data.content,undefined);
     const staff=response();await handler({...req,body:{...req.body,type:'post'}},staff);assert.equal(staff.code,401);
   }finally{
     global.fetch=original;

@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#5b6cff">
 <title>ご感想をお聞かせください</title>
-<link rel="stylesheet" href="/assets/review-common/kirikuchi.css?v=20261223">
+<link rel="stylesheet" href="/assets/review-common/kirikuchi.css?v=20261223b">
 <style>
   :root{
     --primary:#5b6cff; --primary-d:#3a49e0; --primary-ink:#2733b8;
@@ -204,7 +204,7 @@
   <div class="foot">Powered by ラクラクMEO</div>
 </div>
 
-<script src="/assets/review-common/kirikuchi.js?v=20261223"></script>
+<script src="/assets/review-common/kirikuchi.js?v=20261223b"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const STORE_ID = params.get('store') || '';
@@ -272,7 +272,8 @@ async function loadSurvey(){
   const bizText = [SURVEY.category, SURVEY.title, STORE_NAME].filter(Boolean).join(' ');
   window.reviewHints.mount({ chips: document.getElementById('chips'), box: document.getElementById('hintBox'),
     title: document.getElementById('hintTitle'), list: document.getElementById('hints'),
-    group: window.reviewHints.groupFor(bizText), lang: 'ja', chipClass: 'chip' });
+    group: window.reviewHints.groupFor(bizText), lang: 'ja', chipClass: 'chip',
+    store: STORE_ID, qrToken: QTOKEN, onAI: () => kpiTrack('ai') });
   // LINEボタン
   if (SURVEY.lineUrl){
     ['lineBtn1','lineBtn2'].forEach(id => {

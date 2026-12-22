@@ -1,5 +1,7 @@
 // 口コミの「書く時の切り口」と書き出しのヒント。
 // 口コミの文は作らない。ヒントは全て問いかけの形にし、良し悪しや入れる語を決めつけない。
+// 問いかけはAIが作る（/api/generate-content の public_review_questions）。ここの決まった問いは、
+// AIが時間内に返さない時と検査に落ちた時の控えで、AIへ渡す言い方の見本も兼ねる。
 // 星の数に関係なく全員に同じ切り口を同じ順番で出す。店ごとの商品名や検索語は入れない。
 (root => {
   const ANGLES = {
@@ -21,7 +23,7 @@
     price: {
       ja: ['値段', '値段と内容のつり合いはどう感じましたか。', '料金の案内はどう感じましたか。'],
       en: ['Price', 'How did the price compare with what you received?', 'How did you find the pricing information?'],
-      zh: ['价格', '您觉得价格和内容相符吗？', '您觉得价格说明怎么样？'],
+      zh: ['价格', '您觉得价格和内容相比怎么样？', '您觉得价格说明怎么样？'],
       ko: ['가격', '가격과 내용의 균형은 어떻게 느끼셨나요?', '요금 안내는 어떻게 느끼셨나요?']},
     speed: {
       ja: ['待ち時間', '注文から料理が出るまでどのくらいでしたか。', '混み具合はどうでしたか。'],
@@ -41,7 +43,7 @@
     access: {
       ja: ['通いやすさ', '予約はどのように取りましたか。', '場所や時間の都合はどうでしたか。'],
       en: ['Ease of visiting', 'How did you make your booking?', 'How did the location and hours work for you?'],
-      zh: ['便利性', '您是怎样预约的？', '地点和时间对您来说方便吗？'],
+      zh: ['便利性', '您是怎样预约的？', '地点和时间的安排对您来说怎么样？'],
       ko: ['이용 편의', '예약은 어떻게 하셨나요?', '위치와 시간은 이용하기에 어땠나요?']},
     explain: {
       ja: ['説明', 'どんな説明を受けましたか。', '質問や相談はできましたか。'],
@@ -61,7 +63,7 @@
     finish: {
       ja: ['仕上がり', 'どんな仕上がりを希望していましたか。', '出来上がりを見てどう感じましたか。'],
       en: ['Result', 'What kind of result were you hoping for?', 'What did you think when you saw it?'],
-      zh: ['成果', '您原本希望得到怎样的效果？', '看到成果时您有什么感受？'],
+      zh: ['成果', '您原本希望做成什么样？', '看到成果时您有什么感受？'],
       ko: ['결과물', '어떤 결과를 원하셨나요?', '완성된 것을 보고 어떻게 느끼셨나요?']},
     proposal: {
       ja: ['提案', '何を相談しましたか。', 'どんな提案がありましたか。'],
@@ -81,7 +83,7 @@
     handover: {
       ja: ['受け渡し', '受け取りと返却はどのように進みましたか。', '場所や時間の都合はどうでしたか。'],
       en: ['Pick-up and return', 'How did pick-up and return go?', 'How did the location and hours work for you?'],
-      zh: ['取车还车', '取车和还车是怎样进行的？', '地点和时间对您来说方便吗？'],
+      zh: ['取车还车', '取车和还车是怎样进行的？', '地点和时间的安排对您来说怎么样？'],
       ko: ['인수와 반납', '인수와 반납은 어떻게 진행되었나요?', '위치와 시간은 이용하기에 어땠나요?']},
     concern: {
       ja: ['気になった点', '予想と違ったことはありましたか。', 'どうなっていたらもっと良かったですか。'],
@@ -96,6 +98,7 @@
     gym: ['coaching', 'service', 'clean', 'access', 'price', 'concern'],
     beauty: ['finish', 'service', 'clean', 'access', 'price', 'concern'],
     pickup: ['work', 'service', 'explain', 'price', 'contact', 'concern'],
+    reform: ['work', 'finish', 'explain', 'price', 'contact', 'concern'],
     rental: ['vehicle', 'service', 'handover', 'price', 'concern'],
     business: ['proposal', 'explain', 'contact', 'finish', 'price', 'concern'],
     general: ['service', 'explain', 'clean', 'price', 'concern']
@@ -108,26 +111,56 @@
     [/美容室|ヘアサロン|ネイル|まつげ|まつ毛|理容|床屋|美容院/, 'beauty'],
     [/カフェ|喫茶|コーヒー|スイーツ|パン屋|ベーカリー|居酒屋|中華|中国料理|四川|韓国料理|家庭料理|郷土料理|料理店|食堂|レストラン|お好み焼|焼肉|寿司|そば|蕎麦|和食|ラーメン|定食|バル|ダイニング|鍋料理/, 'food'],
     [/レンタカー|カーシェア/, 'rental'],
-    [/運送|配送|物流|引越|回収|工事|リフォーム|原状回復|建築|自動車|整備|修理/, 'pickup'],
+    [/工事|リフォーム|原状回復|建築|内装|塗装/, 'reform'],
+    [/運送|配送|物流|引越|回収|自動車|整備|修理/, 'pickup'],
     [/ホームページ|サイト|web|ウェブ|制作|デザイン|広告|マーケティング|映像|動画|不動産/i, 'business']
   ];
   const UI = {
-    ja: {stepConfirm: '投稿', manualNext: '手動でコピーしたので次へ', commentTitle: '何について書きますか。', commentIntro: '切り口を選ぶと書き出しのヒントが出ます。選ばずに書いても構いません。', hintTitle: '書き出しのヒント', freeLabel: 'ご自身の言葉でお書きください', copy: '書いた文章をコピーして次へ', writeOnGoogle: 'Googleの画面で直接書く', ownWords: '良かった点も気になった点もそのままお書きください。', googleTitle: 'Googleで貼り付けて投稿', googleTitleDirect: 'Googleで感想を書いて投稿', copied: 'ご自身で書いた文章をコピーしました。', direct: 'Googleの画面でご自身の言葉でお書きください。', googleHow2: '評価を選んで文章を貼り付けます。', googleHow2Direct: '評価を選んで感想を書きます。', backWriting: '感想の入力に戻る'},
-    en: {stepConfirm: 'Post', manualNext: 'I copied the text manually. Continue', commentTitle: 'What would you like to write about?', commentIntro: 'Choose a topic to see a few questions that may help you start. You can also write without choosing one.', hintTitle: 'Questions to get you started', freeLabel: 'Write in your own words', copy: 'Copy what I wrote and continue', writeOnGoogle: 'Write directly on Google', ownWords: 'Please write what you honestly thought, good or bad.', googleTitle: 'Paste your review on Google', googleTitleDirect: 'Write your review on Google', copied: 'The text you wrote has been copied.', direct: 'Please write in your own words on Google.', googleHow2: 'Choose a rating and paste your text.', googleHow2Direct: 'Choose a rating and write your comments.', backWriting: 'Back to my comments'},
-    zh: {stepConfirm: '发布', manualNext: '我已手动复制，继续', commentTitle: '您想写哪方面的内容？', commentIntro: '选择一个角度后会出现几个提示问题。不选择也可以直接书写。', hintTitle: '开头提示', freeLabel: '请用您自己的话书写', copy: '复制我写的文字并继续', writeOnGoogle: '直接在Google页面书写', ownWords: '满意的地方和在意的地方都请如实书写。', googleTitle: '在Google粘贴文字并发布', googleTitleDirect: '在Google书写感想并发布', copied: '您写的文字已复制。', direct: '请在Google页面用您自己的话书写。', googleHow2: '选择评分并粘贴文字。', googleHow2Direct: '选择评分并写下感想。', backWriting: '返回填写感想'},
-    ko: {stepConfirm: '게시', manualNext: '직접 복사했습니다. 다음으로', commentTitle: '어떤 점에 대해 쓰시겠어요?', commentIntro: '주제를 선택하면 첫 문장에 도움이 되는 질문이 나옵니다. 선택하지 않고 써도 됩니다.', hintTitle: '첫 문장 힌트', freeLabel: '직접 자신의 말로 적어 주세요', copy: '작성한 글을 복사하고 다음으로', writeOnGoogle: 'Google 화면에서 직접 쓰기', ownWords: '좋았던 점도 아쉬웠던 점도 그대로 적어 주세요.', googleTitle: 'Google에서 글을 붙여넣고 게시', googleTitleDirect: 'Google에서 소감을 쓰고 게시', copied: '직접 작성하신 글을 복사했습니다.', direct: 'Google 화면에서 자신의 말로 적어 주세요.', googleHow2: '별점을 선택하고 글을 붙여넣습니다.', googleHow2Direct: '별점을 선택하고 소감을 적습니다.', backWriting: '소감 입력으로 돌아가기'}
+    ja: {stepConfirm: '投稿', manualNext: '手動でコピーしたので次へ', commentTitle: '何について書きますか。', commentIntro: '切り口を選ぶと書き出しのヒントが出ます。選ばずに書いても構いません。', hintTitle: '書き出しのヒント', hintWait: '問いかけを用意しています。', freeLabel: 'ご自身の言葉でお書きください', copy: '書いた文章をコピーして次へ', writeOnGoogle: 'Googleの画面で直接書く', ownWords: '良かった点も気になった点もそのままお書きください。', googleTitle: 'Googleで貼り付けて投稿', googleTitleDirect: 'Googleで感想を書いて投稿', copied: 'ご自身で書いた文章をコピーしました。', direct: 'Googleの画面でご自身の言葉でお書きください。', googleHow2: '評価を選んで文章を貼り付けます。', googleHow2Direct: '評価を選んで感想を書きます。', backWriting: '感想の入力に戻る'},
+    en: {stepConfirm: 'Post', manualNext: 'I copied the text manually. Continue', commentTitle: 'What would you like to write about?', commentIntro: 'Choose a topic to see a few questions that may help you start. You can also write without choosing one.', hintTitle: 'Questions to get you started', hintWait: 'Preparing a few questions.', freeLabel: 'Write in your own words', copy: 'Copy what I wrote and continue', writeOnGoogle: 'Write directly on Google', ownWords: 'Please write what you honestly thought, good or bad.', googleTitle: 'Paste your review on Google', googleTitleDirect: 'Write your review on Google', copied: 'The text you wrote has been copied.', direct: 'Please write in your own words on Google.', googleHow2: 'Choose a rating and paste your text.', googleHow2Direct: 'Choose a rating and write your comments.', backWriting: 'Back to my comments'},
+    zh: {stepConfirm: '发布', manualNext: '我已手动复制，继续', commentTitle: '您想写哪方面的内容？', commentIntro: '选择一个角度后会出现几个提示问题。不选择也可以直接书写。', hintTitle: '开头提示', hintWait: '正在准备提示问题。', freeLabel: '请用您自己的话书写', copy: '复制我写的文字并继续', writeOnGoogle: '直接在Google页面书写', ownWords: '满意的地方和在意的地方都请如实书写。', googleTitle: '在Google粘贴文字并发布', googleTitleDirect: '在Google书写感想并发布', copied: '您写的文字已复制。', direct: '请在Google页面用您自己的话书写。', googleHow2: '选择评分并粘贴文字。', googleHow2Direct: '选择评分并写下感想。', backWriting: '返回填写感想'},
+    ko: {stepConfirm: '게시', manualNext: '직접 복사했습니다. 다음으로', commentTitle: '어떤 점에 대해 쓰시겠어요?', commentIntro: '주제를 선택하면 첫 문장에 도움이 되는 질문이 나옵니다. 선택하지 않고 써도 됩니다.', hintTitle: '첫 문장 힌트', hintWait: '질문을 준비하고 있습니다.', freeLabel: '직접 자신의 말로 적어 주세요', copy: '작성한 글을 복사하고 다음으로', writeOnGoogle: 'Google 화면에서 직접 쓰기', ownWords: '좋았던 점도 아쉬웠던 점도 그대로 적어 주세요.', googleTitle: 'Google에서 글을 붙여넣고 게시', googleTitleDirect: 'Google에서 소감을 쓰고 게시', copied: '직접 작성하신 글을 복사했습니다.', direct: 'Google 화면에서 자신의 말로 적어 주세요.', googleHow2: '별점을 선택하고 글을 붙여넣습니다.', googleHow2Direct: '별점을 선택하고 소감을 적습니다.', backWriting: '소감 입력으로 돌아가기'}
   };
   function groupFor(text) { return (BY_BUSINESS.find(([re]) => re.test(text || '')) || [0, 'general'])[1]; }
-  // 1度に出すのは選んだ切り口1つ分だけ（2〜3個）。入力欄には何も書き込まない。
-  function mount({chips, box, title, list, group, lang, chipClass = 'point'}) {
+  // AIに問いかけを頼む。送るのは店と切り口と言語だけで、星の数とお客様が打った文は送らない。
+  // 返事が無い・遅い・形が違う時は null を返し、呼んだ側が決まった問いを出す。
+  const answers = new Map();
+  function askAI(store, group, angle, lang, qrToken) {
+    const key = [store, group, angle, lang].join('|');
+    if (!answers.has(key)) answers.set(key, (async () => {
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 7000);
+      try {
+        const r = await fetch('/api/generate-content', {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: stop.signal,
+          body: JSON.stringify({type: 'public_review_questions', locationId: store, group, angle, language: lang, qrToken})});
+        const d = r.ok ? await r.json() : {};
+        const good = d.source === 'ai' && Array.isArray(d.questions) && d.questions.length >= 2 && d.questions.length <= 3
+          && d.questions.every(q => typeof q === 'string' && q.length <= 90 && /[?？]$|か。$/.test(q));
+        return good ? d.questions : null;
+      } catch { return null; } finally { clearTimeout(timer); }
+    })());
+    return answers.get(key);
+  }
+  // 1度に出すのは選んだ切り口1つ分だけ（2〜3個）。入力欄には何も書き込まない。待つ間も入力はできる。
+  function mount({chips, box, title, list, group, lang, chipClass = 'point', store = '', qrToken = '', onAI = () => {}}) {
     let current = mount.current;
     const keys = GROUPS[group] || GROUPS.general;
     const words = key => ANGLES[key][lang] || ANGLES[key].ja;
+    const fill = lines => list.replaceChildren(...lines.map(q => { const li = document.createElement('li'); li.textContent = q; return li; }));
     const draw = () => {
-      mount.current = current;
-      [...chips.children].forEach(b => { const on = b.dataset.angle === current; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); });
-      box.hidden = !keys.includes(current);
-      list.replaceChildren(...(box.hidden ? [] : words(current).slice(1).map(q => { const li = document.createElement('li'); li.textContent = q; return li; })));
+      const angle = mount.current = current, turn = ++mount.turn;
+      [...chips.children].forEach(b => { const on = b.dataset.angle === angle; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); });
+      box.hidden = !keys.includes(angle);
+      list.removeAttribute('aria-busy');
+      if (box.hidden) return fill([]);
+      if (!store) return fill(words(angle).slice(1));
+      list.setAttribute('aria-busy', 'true');
+      fill([(UI[lang] || UI.ja).hintWait]);
+      askAI(store, GROUPS[group] ? group : 'general', angle, lang, qrToken).then(questions => {
+        if (turn !== mount.turn) return; // 待つ間に別の切り口や言語へ変わっていたら捨てる
+        list.removeAttribute('aria-busy');
+        fill(questions || words(angle).slice(1));
+        if (questions && !mount.counted.has(questions)) { mount.counted.add(questions); onAI(); }
+      });
     };
     title.textContent = (UI[lang] || UI.ja).hintTitle;
     chips.replaceChildren(...keys.map(key => {
@@ -138,6 +171,8 @@
     }));
     draw();
   }
+  mount.turn = 0;
+  mount.counted = new WeakSet();
   mount.current = null;
   const api = {ANGLES, GROUPS, UI, groupFor, mount};
   if (typeof module === 'object' && module.exports) module.exports = api;

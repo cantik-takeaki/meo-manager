@@ -46,7 +46,7 @@ function renderStars(){
  for(let i=1;i<=5;i++){const b=document.createElement('button');b.type='button';b.className='star'+(i<=rating?' selected':'');b.setAttribute('aria-label',i+' / 5 — '+text('ratings')[i-1]);b.setAttribute('aria-pressed',String(i===rating));b.textContent='★';b.addEventListener('click',()=>{rating=i;renderStars();});$('stars').append(b);}
  $('ratingLabel').textContent=rating?rating+' / 5 — '+text('ratings')[rating-1]:text('chooseStar');$('ratingNext').disabled=!rating||!ready;
 }
-function renderAngles(){window.reviewHints.mount({chips:$('angles'),box:$('hintBox'),title:$('hintTitle'),list:$('hints'),group:'business',lang});}
+function renderAngles(){window.reviewHints.mount({chips:$('angles'),box:$('hintBox'),title:$('hintTitle'),list:$('hints'),group:'business',lang,store:STORE_ID,qrToken:params.get('t')||'',onAI:()=>track('ai')});}
 function updateCopy(){$('manualNext').hidden=true;$('copy').disabled=!ready||!$('freeWord').value.trim();}
 // 渡すのはお客様が打った文章だけ。直接書く時は何も渡さない。
 function goGoogle(direct){
