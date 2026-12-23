@@ -428,7 +428,7 @@ export default async function handler(req, res) {
   //   （従来はゲートで401になり cron-rank/cron-tamper 本体に到達できず、cronが一度も発火していなかった）
   const _c = parseCookies(req);
   const access_token = _c.access_token;
-  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'store-line-log' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish' || (action === 'review-records' && req.method === 'POST') || (action === 'store-relink' && req.method === 'POST'));
+  const _isCronAction = ((action === 'post-inventory' && req.method === 'GET') || action === 'cron-rank' || action === 'cron-tamper' || action === 'cron-review-reply' || action === 'cron-review-autopublish' || action === 'review-inventory' || action === 'review-preview' || action === 'stage-review-history' || (action === 'gbp-read' && req.method === 'GET') || (action === 'gbp-info-update' && req.method === 'PATCH') || (action === 'review-reply-fix' && req.method === 'PATCH') || action === 'post-confirm-queue' || action === 'store-line-log' || action === 'post-confirm-inventory' || action === 'post-confirm-switch' || action === 'cron-post-autopublish' || (action === 'review-records' && req.method === 'POST') || (action === 'store-relink' && req.method === 'POST') || (action === 'review-naoshi' && req.method === 'POST'));
   const _cronAuthOk = !!process.env.CRON_SECRET && (req.headers.authorization || '') === `Bearer ${process.env.CRON_SECRET}`;
   // 口コミ返信のLINE承認（cantik.co.jp/line/webhook.php から呼ばれる）。管理者Cookieの代わりに共有の合言葉で通す
   let _approveAuthOk = false;
@@ -531,6 +531,15 @@ export default async function handler(req, res) {
     const paused=await kvGet('meo_paused_stores')||[];
     const b=req.body||{};
     return res.json(await mailReplyAction(b,{get:kvGet,getMany:kvGetMany,set:kvSet,cas:kvCompareSet,config,central:{},excluded:p=>unavailableCard(p,paused),bubble:formatBubble,publish:publishConfirmedReview,notify:t=>notifyStaffText(t,'mail-reply|'+String(b.messageId||''))}));
+  }
+  // 店の頼みで直した返信案に差し替え、確認を送り直す（機械用の合言葉だけ・dryRun が既定・Googleへは送らない）
+  if(action==='review-naoshi'){
+    if(req.method!=='POST'||!_cronAuthOk)return res.status(405).json({error:'機械用の入口です'});
+    const {applyFix}=await import('../lib/review-naoshi.js');
+    const {resendConfirmation}=await import('./_review_line.js');
+    const paused=await kvGet('meo_paused_stores')||[];
+    const out=await applyFix(req.body||{},{get:kvGet,cas:kvCompareSet,excluded:p=>unavailableCard(p,paused),deliver:resendConfirmation});
+    return res.status(out.ok?200:409).json(out);
   }
   if(['review-edit','review-approve'].includes(action)){
     const config=await kvGet('review_confirmation_routes');

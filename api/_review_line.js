@@ -211,6 +211,16 @@ export async function pushReviewAlerts(queue, opts = {}) {
   return result;
 }
 
+// 直した返信案の確認カードを、その店の確認先（LINE・メール）へ送る。版が変わるので送信の記録は新しい鍵になる
+export async function resendConfirmation(rec){
+  const routes=await kvGet(CONFIRMATION_ROUTES_KEY),tg=await lineTarget(),paused=await kvGet('meo_paused_stores')||[];
+  if(!routes?.enabled)return {sent:0,failed:[['','店舗別通知は無効です。']]};
+  const {sendConfirmationEmail}=await import('../lib/review-confirmation-mail.js');
+  return deliverConfirmations([rec],routes,{get:kvGet,cas:kvCompareSet,excluded:p=>unavailableCard(p,paused),
+    line:tg.token?(plan,key)=>sendLineConfirmation(plan,key,{token:tg.token,bubble:formatBubble,includedLimit:Number(process.env.REVIEW_LINE_INCLUDED_LIMIT||5000)}):null,
+    email:sendConfirmationEmail});
+}
+
 /** 接続確認用（グループ、無ければ個別の送信先にテスト文を送る） */
 export async function pushTest() {
   const tg = await lineTarget({ allowUsers: true });

@@ -17,7 +17,7 @@ test('承認の言葉を判定する',()=>{
 test('照合済みの差出人の承認の返事は承認として扱う（試験カードはGoogleに送らない）',async()=>{const s=setup(),r=await s.call('返信して良い。よろしくお願いします。');assert.equal(r.status,'approved');assert.equal(s.get().status,'demo_approved');assert.equal(s.told.length,1);});
 test('同じメールを2回渡しても1回しか処理しない',async()=>{const s=setup();await s.call('返信して良い');const r=await s.call('返信して良い');assert.equal(r.duplicate,true);assert.equal(s.told.length,1);});
 test('差出人が確認先と違えば承認しない',async()=>{const s=setup(),r=await s.call('返信して良い',{from:'other@example.invalid'});assert.equal(r.status,'from_mismatch');assert.equal(s.get().status,'pending');assert.match(s.told[0],/差出人/);});
-test('修正の返事は承認せず社内へ知らせる',async()=>{const s=setup(),r=await s.call('2行目を直してください');assert.equal(r.status,'unclear');assert.equal(s.get().status,'pending');assert.match(s.told[0],/承認とは判断できない/);});
+test('修正の返事は承認せず社内へ知らせる',async()=>{const s=setup(),r=await s.call('2行目を直してください');assert.equal(r.status,'unclear');assert.equal(s.get().status,'fix_requested');assert.match(s.told[0],/承認とは判断できない/);});
 test('署名の壊れたリンクは承認しない',async()=>{const s=setup(),r=await s.call('返信して良い',{access:'abc.def'});assert.equal(r.status,'invalid');assert.equal(s.get().status,'pending');});
 test('送った後に返信案が変わっていたら承認しない',async()=>{const s=setup(),old=signEmailAccess(s.get(),route,s.secret);s.setP({...s.get(),reply:'別の返信案です。'});const r=await s.call('返信して良い',{access:old});assert.equal(r.status,'stale');});
 import {emailConfirmationPage} from '../lib/review-confirmation-email-page.js';
